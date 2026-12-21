@@ -45,6 +45,31 @@ export function getBullConnection(): Redis {
   return globalForRedis.krikbuzzBull;
 }
 
+export function waitReady(connection: Redis, timeoutMs: number): Promise<boolean> {
+  if (connection.status === "ready") {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      connection.off("ready", onReady);
+      connection.off("end", onEnd);
+      resolve(false);
+    }, timeoutMs);
+    const onReady = () => {
+      clearTimeout(timer);
+      connection.off("end", onEnd);
+      resolve(true);
+    };
+    const onEnd = () => {
+      clearTimeout(timer);
+      connection.off("ready", onReady);
+      resolve(false);
+    };
+    connection.once("ready", onReady);
+    connection.once("end", onEnd);
+  });
+}
+
 export async function closeRedis(): Promise<void> {
   const connections = [globalForRedis.krikbuzzRedis, globalForRedis.krikbuzzSubscriber, globalForRedis.krikbuzzBull];
   globalForRedis.krikbuzzRedis = undefined;

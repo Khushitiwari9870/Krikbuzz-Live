@@ -22,5 +22,5 @@ export function chatRateKey(userId: string, matchId: string, windowBucket: numbe
   return `chat:rate:${matchId}:${userId}:${windowBucket}`;
 }
 
-export const COMMENTARY_QUEUE = "krikbuzz:commentary";
-export const SUMMARY_QUEUE = "krikbuzz:summary";
+export const COMMENTARY_QUEUE = "krikbuzz-commentary";
+export const SUMMARY_QUEUE = "krikbuzz-summary";

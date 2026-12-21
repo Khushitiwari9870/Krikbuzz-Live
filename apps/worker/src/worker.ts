@@ -10,7 +10,7 @@ import {
 } from "@krikbuzz/shared";
 import { env } from "./config/env.js";
 import { logger } from "./plugins/logger.js";
-import { closeRedis, getRedis, getSubscriber } from "./plugins/redis.js";
+import { closeRedis, getRedis, getSubscriber, waitReady } from "./plugins/redis.js";
 import { SimulatorLock } from "./simulator/lock.js";
 import { generateBall } from "./simulator/engine.js";
 import { createCommentaryWorker } from "./processors/commentary.js";
@@ -104,7 +104,23 @@ async function tick(): Promise<void> {
 
 async function startCommandListener(): Promise<void> {
   const subscriber = getSubscriber();
-  await subscriber.subscribe(simulatorCommandChannel(matchId));
+  const channel = simulatorCommandChannel(matchId);
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    const ready = await waitReady(subscriber, 15000);
+    if (!ready) {
+      logger.warn({ attempt }, "redis subscriber not ready yet");
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      continue;
+    }
+    try {
+      await subscriber.subscribe(channel);
+      logger.info({ channel }, "simulator command listener subscribed");
+      break;
+    } catch (error) {
+      logger.warn({ err: error, attempt }, "simulator command subscribe failed");
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   subscriber.on("message", (channel: string, message: string) => {
     if (channel !== simulatorCommandChannel(matchId) || !running) {
       return;
@@ -184,7 +200,8 @@ process.on("uncaughtException", (error) => {
   logger.error({ err: error }, "uncaught exception");
 });
 
-main().catch((error) => {
-  logger.error({ err: error }, "worker failed to start");
+main().catch((error: unknown) => {
+  const detail = error instanceof Error ? `${error.message} | ${error.stack ?? ""}` : String(error);
+  logger.error(`worker failed to start: ${detail}`);
   process.exit(1);
 });

@@ -132,7 +132,8 @@ function orchestratorProviderNames(): string[] {
   return ["openrouter", "gemini"];
 }
 
-main().catch((error) => {
-  logger.error({ err: error }, "failed to start api");
+main().catch((error: unknown) => {
+  const detail = error instanceof Error ? `${error.message} | ${error.stack ?? ""}` : String(error);
+  logger.error(`api failed to start: ${detail}`);
   process.exit(1);
 });
