@@ -1,0 +1,35 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @krikbuzz/api dev & pnpm --filter @krikbuzz/worker dev & pnpm --filter @krikbuzz/web dev",
+    "dev:api": "pnpm --filter @krikbuzz/api dev",
+    "dev:worker": "pnpm --filter @krikbuzz/worker dev",
+    "dev:web": "pnpm --filter @krikbuzz/web dev",
+    "build": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/database build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build && pnpm --filter @krikbuzz/web build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "test": "pnpm -r --if-present test && pnpm --filter @krikbuzz/tests test",
+    "audit:code": "node scripts/verify-clean-source.mjs",
+    "db:generate": "pnpm --filter @krikbuzz/database exec prisma generate",
+    "db:migrate": "pnpm --filter @krikbuzz/database exec prisma migrate deploy",
+    "db:migrate:dev": "pnpm --filter @krikbuzz/database exec prisma migrate dev",
+    "db:seed": "pnpm --filter @krikbuzz/database exec prisma db seed",
+    "build:server": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/database build && pnpm --filter @krikbuzz/ai build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "msgpackr-extract",
+      "@node-rs/argon2"
+    ]
+  }
+}
