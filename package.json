@@ -11,7 +11,7 @@
     "dev:api": "pnpm --filter @krikbuzz/api dev",
     "dev:worker": "pnpm --filter @krikbuzz/worker dev",
     "dev:web": "pnpm --filter @krikbuzz/web dev",
-    "build": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/database build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build && pnpm --filter @krikbuzz/web build",
+    "build": "pnpm build:server && pnpm db:migrate",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
     "test": "pnpm -r --if-present test && pnpm --filter @krikbuzz/tests test",
@@ -20,7 +20,9 @@
     "db:migrate": "pnpm --filter @krikbuzz/database exec prisma migrate deploy",
     "db:migrate:dev": "pnpm --filter @krikbuzz/database exec prisma migrate dev",
     "db:seed": "pnpm --filter @krikbuzz/database exec prisma db seed",
-    "build:server": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/database build && pnpm --filter @krikbuzz/ai build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build"
+    "build:server": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/database build && pnpm --filter @krikbuzz/ai build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build",
+    "start": "node scripts/start.mjs",
+    "build:web": "pnpm --filter @krikbuzz/web build"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

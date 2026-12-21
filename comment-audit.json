@@ -1,0 +1,7 @@
+[
+  {
+    "file": "scripts/verify-clean-source.mjs",
+    "line": 22,
+    "excerpt": "if (/<!--/.test(code)) {"
+  }
+]
