@@ -115,6 +115,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let socket: LiveSocket | null = null;
 
     async function bootstrap() {
+      const chatPromise = refreshChat();
       const state = await api.matchState().catch(() => null);
       if (!state) {
         if (!cancelled) {
@@ -139,7 +140,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       const newestSeq = initial.length > 0 ? initial[0]?.seq ?? 0 : 0;
       setLastBallAt(Date.now());
       setLoading(false);
-      void refreshChat();
+      await chatPromise.catch(() => null);
 
       socket = new LiveSocket({
         onStatus: (nextStatus, nextAttempts) => {

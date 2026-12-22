@@ -58,7 +58,7 @@ export function AskPanel() {
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <CardTitle>Ask the match</CardTitle>
+            <CardTitle>Ask a question</CardTitle>
             <CardDescription>
               Answers come only from what actually happened in the stored match data.
             </CardDescription>

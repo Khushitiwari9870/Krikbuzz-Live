@@ -92,7 +92,7 @@ export function ScoreHero({ scoreboard, balls, loading }: { scoreboard: Scoreboa
         </AnimatePresence>
         <div className="pb-1.5">
           <span className="text-display text-base font-semibold text-mist-300">({scoreboard.oversText} ov)</span>
-          <span className="ml-2 text-xs font-medium text-mist-500">of {scoreboard.oversLimit}</span>
+          <span className="ml-2 text-xs font-medium text-mist-400">of {scoreboard.oversLimit}</span>
         </div>
       </div>
 

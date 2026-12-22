@@ -46,29 +46,47 @@ export async function getLiveInnings(matchId: string): Promise<Innings | null> {
 }
 
 export async function getMatchState(matchId: string) {
-  const match = await requireMatch(matchId);
-  const innings = await getLiveInnings(matchId);
+  const matchWithLive = await prisma.match.findUnique({
+    where: { id: matchId },
+    include: {
+      innings: {
+        where: { status: "LIVE" },
+        orderBy: [{ cycle: "desc" }, { number: "desc" }],
+        take: 1,
+      },
+    },
+  });
+  if (!matchWithLive) {
+    throw notFound("Match not found");
+  }
+  const liveInnings = matchWithLive.innings[0] ?? null;
+  const innings = liveInnings ?? (await getLiveInnings(matchId));
   if (!innings) {
     throw notFound("Match has no innings data");
   }
-  const firstInnings = await prisma.innings.findFirst({
-    where: { matchId, cycle: innings.cycle, number: 1 },
-  });
-  const recentBalls = await prisma.ball.findMany({
-    where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
-    orderBy: { seq: "desc" },
-    take: 12,
-    include: { commentary: true },
-  });
+  const match: Match = matchWithLive;
+  const [firstInnings, recentBalls, summary] = await Promise.all([
+    match.currentInnings > 1
+      ? prisma.innings.findFirst({
+          where: { matchId, cycle: innings.cycle, number: 1 },
+        })
+      : Promise.resolve(null),
+    prisma.ball.findMany({
+      where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
+      orderBy: { seq: "desc" },
+      take: 12,
+      include: { commentary: true },
+    }),
+    prisma.inningsSummary.findFirst({
+      where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
   const scoreboard = buildScoreboard(match, innings, firstInnings?.runs ?? null);
   const balls = recentBalls
     .slice()
     .reverse()
     .map((ball) => toBallEvent(toRow(ball, innings), ball.commentary?.text ?? null));
-  const summary = await prisma.inningsSummary.findFirst({
-    where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
-    orderBy: { createdAt: "desc" },
-  });
   return {
     scoreboard,
     balls: balls as BallPayload[],
