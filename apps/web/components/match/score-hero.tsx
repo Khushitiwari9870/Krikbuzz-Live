@@ -117,23 +117,29 @@ export function ScoreHero({ scoreboard, balls, loading }: { scoreboard: Scoreboa
       {recent.length > 0 ? (
         <div className="mt-5">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-mist-500">Recent deliveries</p>
-          <div className="scrollbar-none flex gap-1.5 overflow-x-auto" role="list" aria-label="Recent deliveries">
-            {recent.map((ball) => (
-              <motion.span
-                key={ball.seq}
-                initial={reduceMotion ? false : { scale: 0.4, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 420, damping: 24 }}
-                role="listitem"
-                aria-label={`Ball ${ball.ballLabel}: ${ball.event}`}
-                className={cn(
-                  "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full border px-2 text-sm font-extrabold",
-                  chipTone(ball.event),
-                )}
-              >
-                {shortEventLabel(ball.event)}
-              </motion.span>
-            ))}
+          <div className="relative">
+            <div className="scrollbar-none flex gap-1.5 overflow-x-auto pr-8" role="list" aria-label="Recent deliveries">
+              {recent.map((ball) => (
+                <motion.span
+                  key={ball.seq}
+                  initial={reduceMotion ? false : { scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                  role="listitem"
+                  aria-label={`Ball ${ball.ballLabel}: ${ball.event}`}
+                  className={cn(
+                    "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full border px-2 text-sm font-extrabold",
+                    chipTone(ball.event),
+                  )}
+                >
+                  {shortEventLabel(ball.event)}
+                </motion.span>
+              ))}
+            </div>
+            <span
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-ink-850 to-transparent"
+              aria-hidden="true"
+            />
           </div>
         </div>
       ) : null}
