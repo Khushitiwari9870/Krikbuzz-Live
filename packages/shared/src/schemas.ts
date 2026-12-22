@@ -1,14 +1,20 @@
 import { z } from "zod";
 import { PREDICTION_BUCKETS } from "./types.js";
 
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email().max(254));
+
 export const signupSchema = z.object({
-  email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
+  email: emailField,
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(60),
 });
 
 export const loginSchema = z.object({
-  email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
+  email: emailField,
   password: z.string().min(1).max(128),
 });
 

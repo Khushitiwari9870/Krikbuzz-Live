@@ -6,17 +6,22 @@
   "scripts": {
     "test": "vitest run --config vitest.config.ts",
     "test:unit": "pnpm -r --filter '@krikbuzz/*' --if-present run test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "test:load": "node load/ws-fanout.mjs"
   },
   "dependencies": {
     "@krikbuzz/shared": "workspace:*",
-    "ws": "^8.23.4"
+    "ws": "^8.23.4",
+    "@krikbuzz/ai": "workspace:*",
+    "dotenv": "^17.2.3"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
     "@types/ws": "^8.18.1",
     "playwright": "1.66.1",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "@playwright/test": "^1.66.1"
   }
 }

@@ -47,25 +47,32 @@ export async function sendMessage(userId: string, userName: string, matchId: str
   return { message: payload };
 }
 
+const RATE_WINDOW_MS = CHAT_RATE_LIMIT_WINDOW_SECONDS * 1000;
+
 async function enforceRateLimit(userId: string, matchId: string) {
   const redis = getRedis();
-  const windowBucket = Math.floor(Date.now() / (CHAT_RATE_LIMIT_WINDOW_SECONDS * 1000));
-  const key = `chat:rate:${matchId}:${userId}:${windowBucket}`;
-  let count: number;
+  const key = `chat:rate:${matchId}:${userId}`;
+  const now = Date.now();
   try {
-    count = await redis.incr(key);
-    if (count === 1) {
-      await redis.expire(key, CHAT_RATE_LIMIT_WINDOW_SECONDS + 1);
+    const pipeline = redis.multi();
+    pipeline.zremrangebyscore(key, 0, now - RATE_WINDOW_MS);
+    pipeline.zadd(key, now, `${now}:${Math.random().toString(36).slice(2, 8)}`);
+    pipeline.zcard(key);
+    pipeline.expire(key, CHAT_RATE_LIMIT_WINDOW_SECONDS + 2);
+    const results = await pipeline.exec();
+    const count = Array.isArray(results) ? Number(results[2]?.[1] ?? 0) : 0;
+    if (count > CHAT_RATE_LIMIT_MAX) {
+      throw new AppError(
+        429,
+        "RATE_LIMITED",
+        `Rate limit exceeded: maximum ${CHAT_RATE_LIMIT_MAX} messages per ${CHAT_RATE_LIMIT_WINDOW_SECONDS} seconds`,
+      );
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
     throw serviceUnavailable("Chat is temporarily unavailable because the rate limiter cannot be reached");
-  }
-  if (count > CHAT_RATE_LIMIT_MAX) {
-    throw new AppError(
-      429,
-      "RATE_LIMITED",
-      `Rate limit exceeded: maximum ${CHAT_RATE_LIMIT_MAX} messages per ${CHAT_RATE_LIMIT_WINDOW_SECONDS} seconds`,
-    );
   }
 }
 
