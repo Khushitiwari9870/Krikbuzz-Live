@@ -28,6 +28,7 @@ export class LiveHub {
   private readonly perIp = new Map<string, number>();
   private readonly subscriptionPromises = new Map<string, Promise<boolean>>();
   private readonly subscribed = new Set<string>();
+  private readonly firstSeenSeq = new Map<string, number>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private shuttingDown = false;
 
@@ -179,6 +180,10 @@ export class LiveHub {
   }
 
   private async replay(connection: HubConnection): Promise<void> {
+    const firstSeen = this.firstSeenSeq.get(connection.matchId) ?? Number.POSITIVE_INFINITY;
+    if (connection.lastSeq >= firstSeen) {
+      return;
+    }
     const result = await prisma.$transaction(async (tx) => {
       const match = await tx.match.findUnique({ where: { id: connection.matchId } });
       if (!match) {
@@ -254,6 +259,11 @@ export class LiveHub {
     } catch {
       return;
     }
+    if (event.type === "ball") {
+      if (!this.firstSeenSeq.has(matchId)) {
+        this.firstSeenSeq.set(matchId, event.seq);
+      }
+    }
     const connections = this.perMatch.get(matchId);
     if (!connections) {
       return;
@@ -316,6 +326,7 @@ export class LiveHub {
       matchSet.delete(connection);
       if (matchSet.size === 0) {
         this.perMatch.delete(connection.matchId);
+        this.firstSeenSeq.delete(connection.matchId);
         const channel = matchEventsChannel(connection.matchId);
         this.subscribed.delete(channel);
         void getSubscriber()
