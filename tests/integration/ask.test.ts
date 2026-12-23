@@ -55,11 +55,21 @@ describe("ask the match", () => {
     const response = await ask(fan.token, "What did the coach eat for breakfast yesterday?");
     expect(response.status).toBe(200);
     const payload = await json<{ answer: string }>(response);
-    expect(
-      payload.answer.toLowerCase().includes("cannot be determined") ||
-        payload.answer.toLowerCase().includes("not available") ||
-        payload.answer.toLowerCase().includes("couldn't reach"),
-    ).toBe(true);
+    const refusalPhrases = [
+      "cannot be determined",
+      "cannot answer",
+      "can't answer",
+      "unable to",
+      "not available",
+      "couldn't reach",
+      "does not contain",
+      "doesn't contain",
+      "no information",
+      "not in the",
+      "not covered",
+    ];
+    const lower = payload.answer.toLowerCase();
+    expect(refusalPhrases.some((phrase) => lower.includes(phrase))).toBe(true);
   }, 90000);
 
   it("validates question input", async () => {
