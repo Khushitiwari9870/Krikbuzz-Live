@@ -94,6 +94,25 @@ async function publishCommentary(matchId: string, seq: number, text: string): Pr
     .catch(() => null);
 }
 
+const AI_COMMENTARY_EVENTS = new Set(["FOUR", "SIX", "WICKET"]);
+
+async function aiBudgetAvailable(matchId: string): Promise<boolean> {
+  const redis = getRedis();
+  const key = `commentary:budget:${new Date().toISOString().slice(0, 10)}`;
+  try {
+    const used = await redis.incr(key);
+    if (used === 1) {
+      await redis.expire(key, 172800);
+    }
+    if (used > env.COMMENTARY_AI_DAILY_BUDGET) {
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 async function processCommentaryJob(job: Job<CommentaryJobData>): Promise<void> {
   const { matchId, seq } = job.data;
   const existing = await prisma.comment.findUnique({ where: { matchId_seq: { matchId, seq } } });
@@ -107,17 +126,27 @@ async function processCommentaryJob(job: Job<CommentaryJobData>): Promise<void> 
   if (!current) {
     return;
   }
+  const highlightBall = AI_COMMENTARY_EVENTS.has(current.event);
+  const budgetAvailable = highlightBall ? await aiBudgetAvailable(matchId) : false;
   const extraSeqs: number[] = [];
-  try {
-    const waiting = await getCommentaryQueue().getJobs(["waiting"], 0, env.COMMENTARY_BATCH_SIZE - 1);
-    for (const waitingJob of waiting) {
-      const data = waitingJob.data as CommentaryJobData;
-      if (data.matchId === matchId && data.seq !== seq && data.seq > seq) {
-        extraSeqs.push(data.seq);
+  if (budgetAvailable) {
+    try {
+      const waiting = await getCommentaryQueue().getJobs(["waiting"], 0, env.COMMENTARY_BATCH_SIZE - 1);
+      for (const waitingJob of waiting) {
+        const data = waitingJob.data as CommentaryJobData;
+        if (data.matchId === matchId && data.seq !== seq && data.seq > seq) {
+          const ball = await prisma.ball.findUnique({
+            where: { matchId_seq: { matchId, seq: data.seq } },
+            select: { event: true },
+          });
+          if (ball && AI_COMMENTARY_EVENTS.has(ball.event)) {
+            extraSeqs.push(data.seq);
+          }
+        }
       }
+    } catch {
+      extraSeqs.length = 0;
     }
-  } catch {
-    extraSeqs.length = 0;
   }
   const extras = extraSeqs.length
     ? await prisma.ball.findMany({
@@ -129,23 +158,25 @@ async function processCommentaryJob(job: Job<CommentaryJobData>): Promise<void> 
 
   let provider = "engine";
   const lines = new Map<number, string>();
-  try {
-    const result = await orchestrator.complete({
-      task: "commentary",
-      system: BATCH_COMMENTARY_SYSTEM,
-      user: buildBatchCommentaryUser(allFacts),
-      maxTokens: 90 * allFacts.length + 40,
-      temperature: 0.6,
-    });
-    const parsed = extractBatchLines(result.text);
-    if (parsed) {
-      for (const line of parsed) {
-        lines.set(line.seq, sanitizeLine(line.text));
+  if (budgetAvailable) {
+    try {
+      const result = await orchestrator.complete({
+        task: "commentary",
+        system: BATCH_COMMENTARY_SYSTEM,
+        user: buildBatchCommentaryUser(allFacts),
+        maxTokens: 90 * allFacts.length + 40,
+        temperature: 0.6,
+      });
+      const parsed = extractBatchLines(result.text);
+      if (parsed) {
+        for (const line of parsed) {
+          lines.set(line.seq, sanitizeLine(line.text));
+        }
+        provider = result.provider;
       }
-      provider = result.provider;
+    } catch (error) {
+      logger.warn({ err: error, matchId, seq }, "commentary providers unavailable, using factual fallback");
     }
-  } catch (error) {
-    logger.warn({ err: error, matchId, seq }, "commentary providers unavailable, using factual fallback");
   }
 
   const published: Array<{ ballId: string; seq: number; text: string }> = [];
@@ -171,7 +202,7 @@ async function processCommentaryJob(job: Job<CommentaryJobData>): Promise<void> 
 export function createCommentaryWorker(): Worker<CommentaryJobData> {
   return new Worker<CommentaryJobData>(COMMENTARY_QUEUE, processCommentaryJob, {
     connection: getBullConnection(),
-    concurrency: 1,
+    concurrency: 2,
     limiter: { max: env.COMMENTARY_RATE_PER_MINUTE, duration: 60000 },
   });
 }

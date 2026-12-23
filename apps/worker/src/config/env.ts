@@ -29,7 +29,8 @@ const envSchema = z.object({
   LOCK_RENEW_SECONDS: z.coerce.number().int().min(2).max(60).default(5),
   OUTBOX_SWEEP_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(3000),
   COMMENTARY_BATCH_SIZE: z.coerce.number().int().min(1).max(10).default(5),
-  COMMENTARY_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(200).default(12),
+  COMMENTARY_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(200).default(60),
+  COMMENTARY_AI_DAILY_BUDGET: z.coerce.number().int().min(1).max(1000).default(30),
   DEMO_MATCH_ID: z.string().default("demo"),
 });
 

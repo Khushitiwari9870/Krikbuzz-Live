@@ -62,6 +62,7 @@ describe("ask the match", () => {
       "unable to",
       "not available",
       "couldn't reach",
+      "could not reach",
       "does not contain",
       "doesn't contain",
       "no information",
