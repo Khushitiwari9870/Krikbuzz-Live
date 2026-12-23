@@ -6,6 +6,7 @@ export interface AiCompletionRequest {
   user: string;
   maxTokens?: number;
   temperature?: number;
+  timeoutMs?: number;
 }
 
 export interface AiCompletionResult {

@@ -26,7 +26,7 @@ export function createGeminiProvider(options: GeminiProviderOptions): AiProvider
         options.model,
       )}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), request.timeoutMs ?? options.timeoutMs);
       try {
         const response = await fetch(url, {
           method: "POST",

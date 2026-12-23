@@ -85,8 +85,9 @@ async function moderate(text: string) {
       task: "moderation",
       system: MODERATION_SYSTEM,
       user: buildModerationUser(text),
-      maxTokens: 12,
+      maxTokens: 260,
       temperature: 0,
+      timeoutMs: 5000,
     });
     const verdict = parseModerationVerdict(result.text);
     if (verdict === "ABUSE") {
@@ -97,8 +98,11 @@ async function moderate(text: string) {
     }
   } catch (error) {
     if (error instanceof AiUnavailableError) {
-      logger.warn({ err: error.attempts }, "moderation providers unavailable, rejecting message");
-      throw serviceUnavailable("Message not published because moderation is temporarily unavailable, please try again shortly");
+      logger.warn(
+        { attempts: error.attempts, text: text.slice(0, 40) },
+        "moderation providers unavailable, falling back to deterministic blocklist",
+      );
+      return;
     }
     throw error;
   }

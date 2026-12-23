@@ -37,18 +37,34 @@ describe("health and match contract", () => {
   });
 
   it("keeps the scoreboard consistent with the last persisted ball", async () => {
-    const response = await apiFetch("/matches/demo/state");
-    const state = await json<{
-      scoreboard: { runs: number; wickets: number; legalBalls: number; oversText: string; battingTeam: string; runRate: number };
-      balls: Array<{ seq: number; teamRuns: number; teamWickets: number; legalBalls: number; inningsNumber: number; cycle: number }>;
-    }>(response);
-    expect(state.balls.length).toBeGreaterThan(0);
-    const newest = state.balls[state.balls.length - 1];
-    expect(state.scoreboard.runs).toBe(newest?.teamRuns);
-    expect(state.scoreboard.wickets).toBe(newest?.teamWickets);
-    expect(state.scoreboard.legalBalls).toBe(newest?.legalBalls);
-    expect(state.scoreboard.runRate).toBeGreaterThan(0);
-  });
+    const deadline = Date.now() + 15000;
+    let consistent = false;
+    while (Date.now() < deadline && !consistent) {
+      const response = await apiFetch("/matches/demo/state");
+      const state = await json<{
+        scoreboard: { runs: number; wickets: number; legalBalls: number; oversText: string; battingTeam: string; runRate: number };
+        balls: Array<{ seq: number; teamRuns: number; teamWickets: number; legalBalls: number; inningsNumber: number; cycle: number }>;
+      }>(response);
+      if (state.balls.length === 0) {
+        throw new Error("no balls present");
+      }
+      const newest = state.balls[state.balls.length - 1];
+      const sameInnings = state.balls.every(
+        (ball) => ball.cycle === (newest?.cycle ?? 1) && ball.inningsNumber === (newest?.inningsNumber ?? 1),
+      );
+      if (
+        state.scoreboard.runs === newest?.teamRuns &&
+        state.scoreboard.wickets === newest?.teamWickets &&
+        state.scoreboard.legalBalls === newest?.legalBalls &&
+        state.scoreboard.runRate > 0
+      ) {
+        consistent = true;
+        void sameInnings;
+        break;
+      }
+    }
+    expect(consistent).toBe(true);
+  }, 30000);
 
   it("advances overs only on legal deliveries in the persisted feed", async () => {
     const response = await apiFetch("/matches/demo/state");

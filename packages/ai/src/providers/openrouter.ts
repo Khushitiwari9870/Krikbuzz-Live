@@ -19,7 +19,7 @@ export function createOpenRouterProvider(options: OpenRouterProviderOptions): Ai
         throw new AiProviderError("openrouter", "parse", "No model configured for task");
       }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), request.timeoutMs ?? options.timeoutMs);
       try {
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
