@@ -235,21 +235,44 @@ async function answerWithModel(question: string, matchId: string, facts: Innings
       task: "ask",
       system: ASK_SYSTEM,
       user: buildAskUser(question, factSheet),
-      maxTokens: 200,
-      temperature: 0.2,
+      maxTokens: 400,
+      temperature: 0.1,
     });
-    const answer = sanitizeLine(result.text);
-    if (answer.toLowerCase().includes(FALLBACK_PREFIX.split(" ").slice(0, 3).join(" "))) {
+    const parsed = parseAskResponse(result.text);
+    if (parsed.refused) {
       return { answer: FALLBACK_PREFIX };
     }
-    return { answer };
+    if (parsed.answer) {
+      return { answer: parsed.answer };
+    }
+    return { answer: FALLBACK_PREFIX };
   } catch (error) {
     if (error instanceof AiUnavailableError) {
-      logger.warn({ err: error.attempts }, "ask providers unavailable");
+      logger.warn({ attempts: error.attempts }, "ask providers unavailable");
       return {
         answer: `The assistant could not reach an AI provider right now. From the verified match data: ${facts.battingTeam} are ${facts.runs}/${facts.wickets} in ${facts.oversText} overs.`,
       };
     }
     throw error;
   }
+}
+
+function parseAskResponse(raw: string): { answer: string | null; refused: boolean } {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end <= start) {
+    return { answer: null, refused: true };
+  }
+  try {
+    const parsed = JSON.parse(raw.slice(start, end + 1)) as { answer?: unknown; refused?: unknown };
+    if (parsed.refused === true) {
+      return { answer: null, refused: true };
+    }
+    if (typeof parsed.answer === "string" && parsed.answer.trim().length > 0) {
+      return { answer: sanitizeLine(parsed.answer), refused: false };
+    }
+  } catch {
+    return { answer: null, refused: true };
+  }
+  return { answer: null, refused: true };
 }
