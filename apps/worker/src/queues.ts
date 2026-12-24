@@ -38,7 +38,7 @@ export function getSummaryQueue(): Queue {
 export async function addCommentaryJob(matchId: string, seq: number): Promise<void> {
   const queue = getCommentaryQueue();
   await queue.add("commentary", { matchId, seq } satisfies CommentaryJobData, {
-    jobId: `${matchId}:${seq}`,
+    jobId: `${matchId}-${seq}`,
     attempts: 3,
     backoff: { type: "exponential", delay: 4000 },
     removeOnComplete: { age: 3600 },
@@ -49,7 +49,7 @@ export async function addCommentaryJob(matchId: string, seq: number): Promise<vo
 export async function addSummaryJob(inningsId: string): Promise<void> {
   const queue = getSummaryQueue();
   await queue.add("summary", { inningsId } satisfies SummaryJobData, {
-    jobId: `summary:${inningsId}`,
+    jobId: `summary-${inningsId}`,
     attempts: 3,
     backoff: { type: "exponential", delay: 5000 },
     removeOnComplete: { age: 7 * 86400 },

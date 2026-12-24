@@ -6,7 +6,7 @@ import { getSubscriber } from "../plugins/redis.js";
 import { env } from "../config/env.js";
 import { logger } from "../plugins/logger.js";
 import { prisma } from "@krikbuzz/database";
-import { matchEventsChannel, toBallEvent, type WsServerEvent, type BallRow } from "@krikbuzz/shared";
+import { matchEventsChannel, toBallEvent, MAX_BALLS_REPLAY, type WsServerEvent, type BallRow } from "@krikbuzz/shared";
 
 interface HubConnection {
   ws: WebSocket;
@@ -29,6 +29,7 @@ export class LiveHub {
   private readonly subscriptionPromises = new Map<string, Promise<boolean>>();
   private readonly subscribed = new Set<string>();
   private readonly firstSeenSeq = new Map<string, number>();
+  private readonly matchLatestSeq = new Map<string, number>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private shuttingDown = false;
 
@@ -153,6 +154,10 @@ export class LiveHub {
       if (connection.closed) {
         return;
       }
+      const instanceMax = this.matchLatestSeq.get(connection.matchId);
+      if (instanceMax !== undefined && connection.lastSeq > instanceMax) {
+        connection.lastSeq = instanceMax;
+      }
       await this.replay(connection);
       if (connection.closed) {
         return;
@@ -190,12 +195,14 @@ export class LiveHub {
         return null;
       }
       const highWater = match.currentSeq;
+      const windowStart = Math.max(connection.lastSeq, highWater - MAX_BALLS_REPLAY);
       const balls = await tx.ball.findMany({
-        where: { matchId: connection.matchId, seq: { gt: connection.lastSeq, lte: highWater } },
-        orderBy: { seq: "asc" },
+        where: { matchId: connection.matchId, seq: { gt: windowStart, lte: highWater } },
+        orderBy: { seq: "desc" },
+        take: MAX_BALLS_REPLAY,
         include: { commentary: true, innings: true },
       });
-      return { highWater, balls };
+      return { highWater, balls: balls.reverse() };
     });
     if (!result) {
       throw new Error("match vanished during replay");
@@ -209,6 +216,9 @@ export class LiveHub {
       }
       connection.lastSeq = ball.seq;
       this.send(connection, toBallEvent(this.toRow(ball), ball.commentary?.text ?? null));
+    }
+    if (connection.lastSeq > result.highWater) {
+      connection.lastSeq = result.highWater;
     }
   }
 
@@ -262,6 +272,10 @@ export class LiveHub {
     if (event.type === "ball") {
       if (!this.firstSeenSeq.has(matchId)) {
         this.firstSeenSeq.set(matchId, event.seq);
+      }
+      const knownMax = this.matchLatestSeq.get(matchId);
+      if (knownMax === undefined || event.seq > knownMax) {
+        this.matchLatestSeq.set(matchId, event.seq);
       }
     }
     const connections = this.perMatch.get(matchId);

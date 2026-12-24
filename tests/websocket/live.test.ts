@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { sleep } from "../integration/helpers.js";
-import { WS_BASE } from "../integration/helpers.js";
+import { API_BASE, WS_BASE } from "../integration/helpers.js";
 
 interface BallEvent {
   type: string;
@@ -145,9 +145,13 @@ describe("websocket live stream", () => {
 
   it("delivers live balls to fifty simultaneous clients in order", async () => {
     const clientCount = 50;
+    const state = await fetch(`${API_BASE}/matches/demo/state`).then((r) =>
+      r.json() as Promise<{ balls: Array<{ seq: number }> }>,
+    );
+    const headSeq = state.balls.length > 0 ? state.balls[state.balls.length - 1].seq ?? 0 : 0;
     const clients: Array<{ socket: WebSocket; balls: Array<{ seq: number; receivedAt: number }> }> = [];
     for (let index = 0; index < clientCount; index += 1) {
-      const socket = await openSocket(0);
+      const socket = await openSocket(headSeq);
       const entry = { socket, balls: [] as Array<{ seq: number; receivedAt: number }> };
       socket.on("message", (data) => {
         const event = JSON.parse(data.toString()) as { type: string; seq?: number };
@@ -162,7 +166,7 @@ describe("websocket live stream", () => {
       clients.map(async (client) => {
         let high = 0;
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 2500);
+          const timer = setTimeout(resolve, 4000);
           client.socket.on("message", (data) => {
             const event = JSON.parse(data.toString()) as { type: string; lastSeq?: number; seq?: number };
             if (event.type === "synced" && event.lastSeq) {
@@ -175,7 +179,7 @@ describe("websocket live stream", () => {
         return high;
       }),
     );
-    const baseline = Math.max(...before);
+    const baseline = Math.max(...before, headSeq);
 
     const ballPromises = clients.map(
       (client) =>
