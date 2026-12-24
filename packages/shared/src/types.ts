@@ -57,6 +57,12 @@ export interface BallPayload {
   createdAt: string;
 }
 
+export interface BatterScorePayload {
+  name: string;
+  runs: number;
+  balls: number;
+}
+
 export interface ScoreboardPayload {
   matchId: string;
   cycle: number;
@@ -76,6 +82,7 @@ export interface ScoreboardPayload {
   nonStriker: string;
   bowler: string;
   firstInningsRuns: number | null;
+  batters: BatterScorePayload[];
   updatedAt: string;
 }
 
@@ -138,7 +145,7 @@ export interface InningsSummaryPayload {
 
 export type WsServerEvent =
   | ({ type: "ball" } & BallPayload)
-  | { type: "commentary"; matchId: string; seq: number; text: string }
+  | { type: "commentary"; matchId: string; seq: number; text: string; provider: string }
   | { type: "chat"; matchId: string; message: ChatMessagePayload }
   | { type: "summary"; matchId: string; summary: InningsSummaryPayload }
   | { type: "welcome"; matchId: string; serverTime: string; replayFrom: number }

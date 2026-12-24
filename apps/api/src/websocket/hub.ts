@@ -31,8 +31,8 @@ export class LiveHub {
   private readonly perIp = new Map<string, number>();
   private readonly subscriptionPromises = new Map<string, Promise<boolean>>();
   private readonly subscribed = new Set<string>();
-  private readonly firstSeenSeq = new Map<string, number>();
   private readonly matchLatestSeq = new Map<string, number>();
+  private readonly matchLatestSeqAt = new Map<string, number>();
   private readonly matchExistence = new Map<string, { valid: boolean; expiry: number }>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private ballListener: PgEventListener | null = null;
@@ -65,14 +65,16 @@ export class LiveHub {
     if (event.type !== "ball") {
       return;
     }
-    if (!this.firstSeenSeq.has(event.matchId)) {
-      this.firstSeenSeq.set(event.matchId, event.seq);
-    }
-    const knownMax = this.matchLatestSeq.get(event.matchId);
-    if (knownMax === undefined || event.seq > knownMax) {
-      this.matchLatestSeq.set(event.matchId, event.seq);
-    }
+    this.noteLiveBall(event.matchId, event.seq);
     this.broadcastLocal(event.matchId, event);
+  }
+
+  private noteLiveBall(matchId: string, seq: number): void {
+    const knownMax = this.matchLatestSeq.get(matchId);
+    if (knownMax === undefined || seq > knownMax) {
+      this.matchLatestSeq.set(matchId, seq);
+      this.matchLatestSeqAt.set(matchId, Date.now());
+    }
   }
 
   private async handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -230,8 +232,10 @@ export class LiveHub {
   }
 
   private async replay(connection: HubConnection): Promise<void> {
-    const firstSeen = this.firstSeenSeq.get(connection.matchId) ?? Number.POSITIVE_INFINITY;
-    if (connection.lastSeq >= firstSeen) {
+    const instanceMax = this.matchLatestSeq.get(connection.matchId);
+    const instanceMaxAt = this.matchLatestSeqAt.get(connection.matchId) ?? 0;
+    const streamIsFresh = Date.now() - instanceMaxAt < 15000;
+    if (instanceMax !== undefined && connection.lastSeq >= instanceMax && streamIsFresh) {
       return;
     }
     const result = await prisma.$transaction(async (tx) => {
@@ -315,13 +319,7 @@ export class LiveHub {
       return;
     }
     if (event.type === "ball") {
-      if (!this.firstSeenSeq.has(matchId)) {
-        this.firstSeenSeq.set(matchId, event.seq);
-      }
-      const knownMax = this.matchLatestSeq.get(matchId);
-      if (knownMax === undefined || event.seq > knownMax) {
-        this.matchLatestSeq.set(matchId, event.seq);
-      }
+      this.noteLiveBall(matchId, event.seq);
     }
     const connections = this.perMatch.get(matchId);
     if (!connections) {
@@ -385,7 +383,6 @@ export class LiveHub {
       matchSet.delete(connection);
       if (matchSet.size === 0) {
         this.perMatch.delete(connection.matchId);
-        this.firstSeenSeq.delete(connection.matchId);
         const channel = matchEventsChannel(connection.matchId);
         this.subscribed.delete(channel);
         void getSubscriber()

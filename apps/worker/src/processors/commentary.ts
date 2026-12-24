@@ -87,10 +87,10 @@ async function saveComment(matchId: string, ballId: string, seq: number, text: s
   }
 }
 
-async function publishCommentary(matchId: string, seq: number, text: string): Promise<void> {
+async function publishCommentary(matchId: string, seq: number, text: string, provider: string): Promise<void> {
   const redis = getRedis();
   await redis
-    .publish(matchEventsChannel(matchId), JSON.stringify({ type: "commentary", matchId, seq, text }))
+    .publish(matchEventsChannel(matchId), JSON.stringify({ type: "commentary", matchId, seq, text, provider }))
     .catch(() => null);
 }
 
@@ -179,23 +179,26 @@ async function processCommentaryJob(job: Job<CommentaryJobData>): Promise<void> 
     }
   }
 
-  const published: Array<{ ballId: string; seq: number; text: string }> = [];
+  const published: Array<{ ballId: string; seq: number; text: string; provider: string }> = [];
   for (const facts of allFacts) {
     const ballRow = facts.seq === seq ? current : extras.find((ball) => ball.seq === facts.seq);
     if (!ballRow) {
       continue;
     }
     let text = lines.get(facts.seq) ?? "";
+    let usedProvider = "engine";
     if (text.length === 0) {
       text = templateLine(facts);
+    } else {
+      usedProvider = provider;
     }
-    const saved = await saveComment(ballRow.matchId, ballRow.id, ballRow.seq, text, lines.has(facts.seq) ? provider : "engine");
+    const saved = await saveComment(ballRow.matchId, ballRow.id, ballRow.seq, text, usedProvider);
     if (saved) {
-      published.push({ ballId: ballRow.id, seq: ballRow.seq, text });
+      published.push({ ballId: ballRow.id, seq: ballRow.seq, text, provider: usedProvider });
     }
   }
   for (const item of published) {
-    await publishCommentary(matchId, item.seq, item.text);
+    await publishCommentary(matchId, item.seq, item.text, item.provider);
   }
 }
 

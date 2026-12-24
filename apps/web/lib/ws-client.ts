@@ -5,7 +5,7 @@ export type SocketStatus = "connecting" | "live" | "reconnecting" | "offline";
 export interface LiveEvents {
   onStatus: (status: SocketStatus, attempts: number) => void;
   onBall: (seq: number, payload: unknown) => void;
-  onCommentary: (seq: number, text: string) => void;
+  onCommentary: (seq: number, text: string, provider: string) => void;
   onChat: (message: unknown) => void;
   onSummary: (summary: unknown) => void;
   onSynced: (lastSeq: number) => void;
@@ -95,7 +95,7 @@ export class LiveSocket {
       return;
     }
     if (type === "commentary") {
-      this.events.onCommentary(Number(event.seq), String(event.text ?? ""));
+      this.events.onCommentary(Number(event.seq), String(event.text ?? ""), String(event.provider ?? "engine"));
       return;
     }
     if (type === "chat") {

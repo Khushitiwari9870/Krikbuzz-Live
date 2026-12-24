@@ -1,5 +1,5 @@
 import { prisma } from "@krikbuzz/database";
-import { oversText, runRate, toBallEvent, type BallPayload, type ScoreboardPayload, type BallRow } from "@krikbuzz/shared";
+import { oversText, runRate, toBallEvent, type BallPayload, type BatterScorePayload, type ScoreboardPayload, type BallRow } from "@krikbuzz/shared";
 import type { Ball, Comment, Innings, Match } from "@krikbuzz/database";
 import { notFound } from "../middleware/errors.js";
 
@@ -65,7 +65,7 @@ export async function getMatchState(matchId: string) {
     throw notFound("Match has no innings data");
   }
   const match: Match = matchWithLive;
-  const [firstInnings, recentBalls, summary] = await Promise.all([
+  const [firstInnings, recentBalls, summary, batterRuns, batterBalls] = await Promise.all([
     match.currentInnings > 1
       ? prisma.innings.findFirst({
           where: { matchId, cycle: innings.cycle, number: 1 },
@@ -81,8 +81,26 @@ export async function getMatchState(matchId: string) {
       where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.ball.groupBy({
+      by: ["batsman"],
+      where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
+      _sum: { runsBat: true },
+    }),
+    prisma.ball.groupBy({
+      by: ["batsman"],
+      where: { matchId, cycle: innings.cycle, inningsNumber: innings.number, isLegal: true },
+      _count: { batsman: true },
+    }),
   ]);
-  const scoreboard = buildScoreboard(match, innings, firstInnings?.runs ?? null);
+  const runsByBatter = new Map(batterRuns.map((row) => [row.batsman, row._sum.runsBat ?? 0]));
+  const ballsByBatter = new Map(batterBalls.map((row) => [row.batsman, row._count.batsman]));
+  const batterScore = (name: string): BatterScorePayload => ({
+    name,
+    runs: runsByBatter.get(name) ?? 0,
+    balls: ballsByBatter.get(name) ?? 0,
+  });
+  const batters = [batterScore(innings.striker), batterScore(innings.nonStriker)];
+  const scoreboard = buildScoreboard(match, innings, firstInnings?.runs ?? null, batters);
   const balls = recentBalls
     .slice()
     .reverse()
@@ -94,7 +112,12 @@ export async function getMatchState(matchId: string) {
   };
 }
 
-export function buildScoreboard(match: Match, innings: Innings, firstInningsRuns: number | null): ScoreboardPayload {
+export function buildScoreboard(
+  match: Match,
+  innings: Innings,
+  firstInningsRuns: number | null,
+  batters: BatterScorePayload[] = [],
+): ScoreboardPayload {
   return {
     matchId: match.id,
     cycle: match.currentCycle,
@@ -114,6 +137,7 @@ export function buildScoreboard(match: Match, innings: Innings, firstInningsRuns
     nonStriker: innings.nonStriker,
     bowler: innings.currentBowler,
     firstInningsRuns: innings.number > 1 ? firstInningsRuns : null,
+    batters,
     updatedAt: new Date().toISOString(),
   };
 }

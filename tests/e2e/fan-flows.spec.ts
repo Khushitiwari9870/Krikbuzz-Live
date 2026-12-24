@@ -1,8 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const stamp = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-async function loginFreshFan(page) {
+async function loginFreshFan(page: Page) {
   await page.goto("/signup");
   const email = `e2e-${stamp()}@krikbuzz.test`;
   await page.getByLabel("Name").fill(`Fan ${stamp()}`);

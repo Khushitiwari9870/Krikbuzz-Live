@@ -19,7 +19,7 @@ const envSchema = z.object({
   AI_ASK_MODEL: z.string().default("recursive/flint-v1.1:free"),
   AI_MODERATION_MODEL: z.string().default("recursive/flint-v1.1:free"),
   AI_SUMMARY_MODEL: z.string().default("recursive/flint-v1.1:free"),
-  GEMINI_MODEL: z.string().default("gemini-3.8-flash"),
+  GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(8000),
   AI_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
   AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(1000).max(600000).default(60000),
@@ -30,7 +30,7 @@ const envSchema = z.object({
   OUTBOX_SWEEP_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(3000),
   COMMENTARY_BATCH_SIZE: z.coerce.number().int().min(1).max(10).default(5),
   COMMENTARY_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(200).default(60),
-  COMMENTARY_AI_DAILY_BUDGET: z.coerce.number().int().min(1).max(1000).default(30),
+  COMMENTARY_AI_DAILY_BUDGET: z.coerce.number().int().min(1).max(1000).default(300),
   DEMO_MATCH_ID: z.string().default("demo"),
 });
 

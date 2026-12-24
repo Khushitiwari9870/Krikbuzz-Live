@@ -65,7 +65,12 @@ describe("websocket live stream", () => {
     expect(balls.length).toBeGreaterThan(0);
     const seqs = balls.map((ball) => ball.seq);
     for (let i = 1; i < seqs.length; i += 1) {
-      expect(seqs[i]).toBe(seqs[i - 1] + 1);
+      const previous = seqs[i - 1];
+      const current = seqs[i];
+      if (previous === undefined || current === undefined) {
+        throw new Error(`missing sequence at index ${i}`);
+      }
+      expect(current).toBe(previous + 1);
     }
     expect(new Set(seqs).size).toBe(seqs.length);
     const synced = received.find((event) => event.type === "synced") as { lastSeq: number } | undefined;
@@ -138,7 +143,12 @@ describe("websocket live stream", () => {
 
     expect(missedBalls.length).toBeGreaterThan(0);
     for (let i = 1; i < missedBalls.length; i += 1) {
-      expect(missedBalls[i]).toBe(missedBalls[i - 1] + 1);
+      const previous = missedBalls[i - 1];
+      const current = missedBalls[i];
+      if (previous === undefined || current === undefined) {
+        throw new Error(`missing sequence at index ${i}`);
+      }
+      expect(current).toBe(previous + 1);
     }
     expect(missedBalls[0]).toBe(lastSeq + 1);
   }, 60000);
@@ -148,7 +158,7 @@ describe("websocket live stream", () => {
     const state = await fetch(`${API_BASE}/matches/demo/state`).then((r) =>
       r.json() as Promise<{ balls: Array<{ seq: number }> }>,
     );
-    const headSeq = state.balls.length > 0 ? state.balls[state.balls.length - 1].seq ?? 0 : 0;
+    const headSeq = state.balls.length > 0 ? (state.balls[state.balls.length - 1]?.seq ?? 0) : 0;
     const clients: Array<{ socket: WebSocket; balls: Array<{ seq: number; receivedAt: number }> }> = [];
     for (let index = 0; index < clientCount; index += 1) {
       const socket = await openSocket(headSeq);

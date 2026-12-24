@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { oversText, runRate, type BallPayload, type ChatMessagePayload, type InningsSummaryPayload, type ScoreboardPayload } from "@krikbuzz/shared";
+import { oversText, runRate, type BallPayload, type BatterScorePayload, type ChatMessagePayload, type InningsSummaryPayload, type ScoreboardPayload } from "@krikbuzz/shared";
 import { api } from "@/lib/api";
 import { LiveSocket, type SocketStatus } from "@/lib/ws-client";
 
@@ -16,6 +16,7 @@ interface LiveContextValue {
   scoreboard: ScoreboardPayload | null;
   balls: BallPayload[];
   commentary: Record<number, string>;
+  commentaryProviders: Record<number, string>;
   chat: ChatMessagePayload[];
   summary: InningsSummaryPayload | null;
   lastBallAt: number | null;
@@ -34,6 +35,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [scoreboard, setScoreboard] = useState<ScoreboardPayload | null>(null);
   const [balls, setBalls] = useState<BallPayload[]>([]);
   const [commentary, setCommentary] = useState<Record<number, string>>({});
+  const [commentaryProviders, setCommentaryProviders] = useState<Record<number, string>>({});
   const [chat, setChat] = useState<ChatMessagePayload[]>([]);
   const [summary, setSummary] = useState<InningsSummaryPayload | null>(null);
   const [lastBallAt, setLastBallAt] = useState<number | null>(null);
@@ -52,6 +54,24 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       const next = [ball, ...current];
       return next.length > MAX_BALLS ? next.slice(0, MAX_BALLS) : next;
     });
+    const previousBatters = scoreboardRef.current?.batters ?? [];
+    const previousForFaced = previousBatters.find((entry) => entry.name === ball.batsman);
+    const nextBatters: BatterScorePayload[] = [
+      {
+        name: ball.batsman,
+        runs: (previousForFaced?.runs ?? 0) + ball.runsBat,
+        balls: (previousForFaced?.balls ?? 0) + (ball.isLegal ? 1 : 0),
+      },
+    ];
+    for (const entry of previousBatters) {
+      if (entry.name !== ball.batsman) {
+        nextBatters.push(entry);
+      }
+    }
+    const partner = nextBatters.find((entry) => entry.name === ball.nonStriker);
+    if (!partner) {
+      nextBatters.push({ name: ball.nonStriker, runs: 0, balls: 0 });
+    }
     const nextScoreboard: ScoreboardPayload = {
       matchId: ball.matchId,
       cycle: ball.cycle,
@@ -71,6 +91,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       nonStriker: ball.nonStriker,
       bowler: ball.bowler,
       firstInningsRuns: scoreboardRef.current?.firstInningsRuns ?? null,
+      batters: nextBatters,
       updatedAt: ball.createdAt,
     };
     scoreboardRef.current = nextScoreboard;
@@ -151,8 +172,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           const ball = payload as BallPayload;
           applyBall(ball);
         },
-        onCommentary: (seq, text) => {
+        onCommentary: (seq, text, provider) => {
           setCommentary((current) => ({ ...current, [seq]: text }));
+          setCommentaryProviders((current) => ({ ...current, [seq]: provider }));
         },
         onChat: (message) => {
           if (message) {
@@ -203,8 +225,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           onBall: (seq, payload) => {
             applyBall(payload as BallPayload);
           },
-          onCommentary: (seq, text) => {
+          onCommentary: (seq, text, provider) => {
             setCommentary((current) => ({ ...current, [seq]: text }));
+            setCommentaryProviders((current) => ({ ...current, [seq]: provider }));
           },
           onChat: (message) => {
             if (message) {
@@ -236,6 +259,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       scoreboard,
       balls,
       commentary,
+      commentaryProviders,
       chat,
       summary,
       lastBallAt,
@@ -243,7 +267,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       receiveLocalChat,
       overCompletedAt,
     }),
-    [status, attempts, loading, loadError, scoreboard, balls, commentary, chat, summary, lastBallAt, refreshChat, receiveLocalChat, overCompletedAt],
+    [status, attempts, loading, loadError, scoreboard, balls, commentary, commentaryProviders, chat, summary, lastBallAt, refreshChat, receiveLocalChat, overCompletedAt],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

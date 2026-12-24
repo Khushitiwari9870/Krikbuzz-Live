@@ -1,7 +1,7 @@
 import WebSocket from "ws";
 
 const API_BASE = process.env.KRIKBUZZ_API_BASE ?? "https://api-production-9ecb7637.up.railway.app/api";
-const WS_BASE = process.env.KRIKBUZZ_WS_BASE ?? API_BASE.replace(/^http/, "ws").replace("/api", "/ws");
+const WS_BASE = process.env.KRIKBUZZ_WS_BASE ?? API_BASE.replace(/^http/, "ws").replace(/\/api$/, "/ws");
 const CLIENTS = Number(process.env.CLIENTS ?? 50);
 const DURATION_MS = Number(process.env.DURATION_MS ?? 45000);
 
@@ -24,6 +24,7 @@ async function measureHttp() {
 function runFanout() {
   return new Promise((resolve) => {
     const clients = new Map();
+    const errSeen = new Set();
     let connected = 0;
     let ballCount = 0;
     const latencies = [];
@@ -43,7 +44,7 @@ function runFanout() {
       const max = latencies.length > 0 ? latencies[latencies.length - 1] : 0;
       const underOneSecond = latencies.filter((value) => value < 1000).length;
       console.log(
-        `ws fanout: clients=${clients.size}/${CLIENTS} connected=${connected} balls=${ballCount} latency avg=${avg.toFixed(0)}ms p95=${p95.toFixed(0)}ms max=${max.toFixed(0)}ms under1s=${underOneSecond}/${latencies.length}`,
+        `ws fanout: clients=${clients.size}/${CLIENTS} connected=${connected} balls=${ballCount} latency avg=${avg.toFixed(0)}ms p95=${p95.toFixed(0)}ms max=${max.toFixed(0)}ms under1s=${underOneSecond}/${latencies.length} errors=${[...errSeen].slice(0, 2).join(" | ")}`,
       );
       resolve(null);
     };
@@ -56,7 +57,7 @@ function runFanout() {
       socket.on("open", () => {
         connected += 1;
       });
-      socket.on("error", () => null);
+      socket.on("error", (e) => { if (!errSeen.has(e.message)) errSeen.add(e.message); });
       socket.on("message", (data) => {
         const event = JSON.parse(data.toString());
         if (event.type === "ball") {

@@ -239,11 +239,24 @@ export async function generateBall(matchId: string): Promise<BallPayload | null>
         await settleOverPredictions(tx, matchId, innings.cycle, innings.number, overNumber, overRuns);
       }
 
+      if (inningsComplete) {
+        await tx.prediction.updateMany({
+          where: {
+            matchId,
+            cycle: innings.cycle,
+            inningsNumber: innings.number,
+            status: "PENDING",
+          },
+          data: { status: "MISSED", points: 0, settledAt: new Date() },
+        });
+      }
+
       return { payload, eventId, overComplete, inningsComplete, completedInningsId: completedInnings?.id ?? null, inningsId: innings.id };
     },
     { timeout: 15000 },
   );
 
+  outcome.payload.createdAt = new Date().toISOString();
   const event = JSON.stringify(outcome.payload as WsServerEvent);
   void getBallNotifier()
     .send(event)

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { shortEventLabel } from "@krikbuzz/shared";
-import type { BallPayload, ScoreboardPayload } from "@krikbuzz/shared";
+import type { BallPayload, BatterScorePayload, ScoreboardPayload } from "@krikbuzz/shared";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -91,8 +91,7 @@ export function ScoreHero({ scoreboard, balls, loading }: { scoreboard: Scoreboa
           </motion.div>
         </AnimatePresence>
         <div className="pb-1.5">
-          <span className="text-display text-base font-semibold text-mist-300">({scoreboard.oversText} ov)</span>
-          <span className="ml-2 text-xs font-medium text-mist-400">of {scoreboard.oversLimit}</span>
+          <span className="text-display text-base font-semibold text-mist-300">({scoreboard.oversText}/{scoreboard.oversLimit} ov)</span>
         </div>
       </div>
 
@@ -105,12 +104,17 @@ export function ScoreHero({ scoreboard, balls, loading }: { scoreboard: Scoreboa
         {scoreboard.extras > 0 ? <StatChip label="Extras" value={`${scoreboard.extras}`} tone="neutral" /> : null}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mist-300">
-        <span className="font-semibold text-frost-100">
-          {scoreboard.striker}
-          <span className="text-field-400" aria-label="on strike"> *</span>
-        </span>
-        <span>{scoreboard.nonStriker}</span>
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-mist-300">
+        <BatterLine
+          name={scoreboard.striker}
+          onStrike
+          score={scoreboard.batters.find((entry) => entry.name === scoreboard.striker) ?? null}
+        />
+        <BatterLine
+          name={scoreboard.nonStriker}
+          onStrike={false}
+          score={scoreboard.batters.find((entry) => entry.name === scoreboard.nonStriker) ?? null}
+        />
         <span className="text-mist-500">bowling {scoreboard.bowler}</span>
       </div>
 
@@ -144,6 +148,20 @@ export function ScoreHero({ scoreboard, balls, loading }: { scoreboard: Scoreboa
         </div>
       ) : null}
     </section>
+  );
+}
+
+function BatterLine({ name, onStrike, score }: { name: string; onStrike: boolean; score: BatterScorePayload | null }) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      <span className={onStrike ? "font-semibold text-frost-100" : "text-mist-300"}>{name}</span>
+      {onStrike ? <span className="text-field-400" aria-label="on strike">*</span> : null}
+      {score && score.balls > 0 ? (
+        <span className="text-hero-score text-[12px] font-semibold text-mist-400">
+          {score.runs} ({score.balls})
+        </span>
+      ) : null}
+    </span>
   );
 }
 
