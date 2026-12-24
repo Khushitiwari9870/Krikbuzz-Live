@@ -33,23 +33,37 @@ describe("predictions", () => {
     expect(response.status).toBe(400);
   });
 
+  async function submitNextOverPrediction(
+    token: string,
+    bucket: "0-5" | "6-10" | "11+"
+  ): Promise<{ prediction: { bucket: string; status: string; over: number; innings: number } }> {
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const upcoming = await upcomingOver(token);
+      const target = upcoming.upcomingOver ?? 1;
+      const response = await apiFetch("/matches/demo/predictions", {
+        method: "POST",
+        token,
+        body: JSON.stringify({ innings: await currentInnings(), over: target, bucket }),
+      });
+      if (response.status === 201) {
+        return await json(response);
+      }
+      lastStatus = response.status;
+      await sleep(1200);
+    }
+    throw new Error(`prediction submission kept failing, last status ${lastStatus}`);
+  }
+
   it("accepts one prediction for the next over and locks it", async () => {
     const fan = await createFan("lock");
-    const upcoming = await upcomingOver(fan.token);
-    const target = upcoming.upcomingOver ?? 1;
-    const first = await apiFetch("/matches/demo/predictions", {
-      method: "POST",
-      token: fan.token,
-      body: JSON.stringify({ innings: await currentInnings(), over: target, bucket: "6-10" }),
-    });
-    expect(first.status).toBe(201);
-    const created = await json<{ prediction: { overNumber?: number; over?: number; bucket: string; status: string } }>(first);
+    const created = await submitNextOverPrediction(fan.token, "6-10");
     expect(created.prediction.bucket).toBe("6-10");
     expect(created.prediction.status).toBe("PENDING");
     const duplicate = await apiFetch("/matches/demo/predictions", {
       method: "POST",
       token: fan.token,
-      body: JSON.stringify({ innings: await currentInnings(), over: target, bucket: "11+" }),
+      body: JSON.stringify({ innings: created.prediction.innings, over: created.prediction.over, bucket: "11+" }),
     });
     expect(duplicate.status).toBe(409);
   });

@@ -24,7 +24,7 @@ test.describe("match centre", () => {
     await page.goto("/");
     const feed = page.locator("section[aria-label='Ball by ball feed']");
     await expect(feed).toBeVisible({ timeout: 20000 });
-    await expect(feed.getByText(/over/i)).toBeVisible();
+    await expect(feed.getByText(/^Over \d+/).first()).toBeVisible();
     const ballRows = feed.locator("article");
     const count = await ballRows.count();
     expect(count).toBeGreaterThan(0);
@@ -40,7 +40,7 @@ test.describe("authentication", () => {
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByRole("button", { name: /log out/i })).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: /log out/i }).first().click();
-    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("link", { name: "Log in", exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test("logs in with valid credentials", async ({ page }) => {

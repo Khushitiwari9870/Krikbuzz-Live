@@ -30,7 +30,7 @@ test.describe("fan journeys", () => {
   test("sends a chat message and sees it appear", async ({ page }) => {
     await loginFreshFan(page);
     await page.goto("/chat");
-    const composer = page.getByLabel("Message");
+    const composer = page.getByRole("textbox", { name: "Message" });
     await expect(composer).toBeVisible({ timeout: 20000 });
     const text = `e2e hello ${stamp()}`;
     await composer.fill(text);

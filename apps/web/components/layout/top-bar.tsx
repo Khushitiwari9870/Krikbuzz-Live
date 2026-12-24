@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Activity, LogIn, LogOut, Trophy, UserRound } from "lucide-react";
 import { ConnectionBadge } from "./connection-badge";
 import { useAuth } from "@/components/providers/auth-provider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function TopBar() {
   const { user, logout } = useAuth();
@@ -43,11 +44,12 @@ export function TopBar() {
               </Button>
             </div>
           ) : (
-            <Link href="/login">
-              <Button variant="secondary" size="sm">
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                Log in
-              </Button>
+            <Link
+              href="/login"
+              className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              Log in
             </Link>
           )}
         </div>
