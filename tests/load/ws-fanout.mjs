@@ -8,7 +8,7 @@ const DURATION_MS = Number(process.env.DURATION_MS ?? 45000);
 async function measureHttp() {
   const endpoints = ["/health", "/matches", "/matches/demo/state", "/matches/demo/leaderboard"];
   for (const endpoint of endpoints) {
-    const timings: number[] = [];
+    const timings = [];
     for (let i = 0; i < 10; i += 1) {
       const start = performance.now();
       const response = await fetch(`${API_BASE}${endpoint}`);
@@ -26,7 +26,7 @@ function runFanout() {
     const clients = new Map();
     let connected = 0;
     let ballCount = 0;
-    const latencies: number[] = [];
+    const latencies = [];
     let firstBallAt = 0;
 
     const finish = () => {

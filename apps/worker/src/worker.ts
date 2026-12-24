@@ -17,6 +17,7 @@ import { createCommentaryWorker } from "./processors/commentary.js";
 import { createSummaryWorker } from "./processors/summary.js";
 import { startOutboxRelay } from "./outbox/relay.js";
 import { closeQueues } from "./queues.js";
+import { getBallNotifier } from "./plugins/pg-notify.js";
 import type { Worker as BullWorker } from "bullmq";
 
 const matchId = env.DEMO_MATCH_ID;
@@ -166,6 +167,7 @@ async function shutdown(signal: string): Promise<void> {
     if (summaryWorker) {
       await summaryWorker.close();
     }
+    await getBallNotifier().close();
     await closeQueues();
     await closeRedis();
     await prisma.$disconnect();

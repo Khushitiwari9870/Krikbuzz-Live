@@ -14,6 +14,7 @@ import {
 import { publishOutboxEvent, recordOutbox } from "@krikbuzz/database";
 import { getRedis } from "../plugins/redis.js";
 import { logger } from "../plugins/logger.js";
+import { getBallNotifier } from "../plugins/pg-notify.js";
 import { decideDelivery } from "./probabilities.js";
 import { addCommentaryJob, addSummaryJob } from "../queues.js";
 
@@ -244,6 +245,11 @@ export async function generateBall(matchId: string): Promise<BallPayload | null>
   );
 
   const event = JSON.stringify(outcome.payload as WsServerEvent);
+  void getBallNotifier()
+    .send(event)
+    .catch((error: unknown) => {
+      logger.warn({ err: error, matchId, seq: outcome.payload.seq }, "postgres notify dispatch failed");
+    });
   const published = await publishOutboxEvent(
     prisma,
     getRedis(),

@@ -3,10 +3,13 @@ import type { IncomingMessage, Server } from "node:http";
 import { WebSocketServer, WebSocket, type RawData } from "ws";
 import type { FastifyInstance } from "fastify";
 import { getSubscriber } from "../plugins/redis.js";
+import { createBallEventListener, type PgEventListener } from "../plugins/pg-listener.js";
 import { env } from "../config/env.js";
 import { logger } from "../plugins/logger.js";
 import { prisma } from "@krikbuzz/database";
-import { matchEventsChannel, toBallEvent, MAX_BALLS_REPLAY, type WsServerEvent, type BallRow } from "@krikbuzz/shared";
+import { matchEventsChannel, toBallEvent, MAX_BALLS_REPLAY, DEMO_MATCH_ID, type WsServerEvent, type BallRow } from "@krikbuzz/shared";
+
+const MATCH_CACHE_TTL_MS = 60000;
 
 interface HubConnection {
   ws: WebSocket;
@@ -30,7 +33,9 @@ export class LiveHub {
   private readonly subscribed = new Set<string>();
   private readonly firstSeenSeq = new Map<string, number>();
   private readonly matchLatestSeq = new Map<string, number>();
+  private readonly matchExistence = new Map<string, { valid: boolean; expiry: number }>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private ballListener: PgEventListener | null = null;
   private shuttingDown = false;
 
   attach(server: Server): void {
@@ -44,6 +49,30 @@ export class LiveHub {
     subscriber.on("message", (channel: string, message: string) => {
       this.onRedisMessage(channel, message);
     });
+    this.ballListener = createBallEventListener();
+    this.ballListener.start((message) => {
+      this.onBallNotification(message);
+    });
+  }
+
+  private onBallNotification(message: string): void {
+    let event: WsServerEvent;
+    try {
+      event = JSON.parse(message) as WsServerEvent;
+    } catch {
+      return;
+    }
+    if (event.type !== "ball") {
+      return;
+    }
+    if (!this.firstSeenSeq.has(event.matchId)) {
+      this.firstSeenSeq.set(event.matchId, event.seq);
+    }
+    const knownMax = this.matchLatestSeq.get(event.matchId);
+    if (knownMax === undefined || event.seq > knownMax) {
+      this.matchLatestSeq.set(event.matchId, event.seq);
+    }
+    this.broadcastLocal(event.matchId, event);
   }
 
   private async handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -78,10 +107,8 @@ export class LiveHub {
       this.rejectUpgrade(socket, 429, "Too many connections from this address");
       return;
     }
-    const match = await prisma.match
-      .findUnique({ where: { id: matchId }, select: { id: true } })
-      .catch(() => null);
-    if (!match) {
+    const matchKnown = await this.isKnownMatch(matchId);
+    if (!matchKnown) {
       this.rejectUpgrade(socket, 404, "Match not found");
       return;
     }
@@ -92,6 +119,24 @@ export class LiveHub {
     this.wss.handleUpgrade(request, socket, head, (ws) => {
       this.registerConnection(ws, matchId, since, ip);
     });
+  }
+
+  private async isKnownMatch(matchId: string): Promise<boolean> {
+    const cached = this.matchExistence.get(matchId);
+    if (cached && cached.expiry > Date.now()) {
+      return cached.valid;
+    }
+    try {
+      const match = await prisma.match.findUnique({ where: { id: matchId }, select: { id: true } });
+      const valid = match !== null;
+      this.matchExistence.set(matchId, { valid, expiry: Date.now() + MATCH_CACHE_TTL_MS });
+      return valid;
+    } catch {
+      if (cached) {
+        return cached.valid;
+      }
+      return DEMO_MATCH_ID === matchId;
+    }
   }
 
   private registerConnection(ws: WebSocket, matchId: string, since: number, ip: string): void {
@@ -458,6 +503,10 @@ export class LiveHub {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    if (this.ballListener) {
+      await this.ballListener.stop();
+      this.ballListener = null;
     }
     const channels = [...this.subscribed];
     this.subscribed.clear();
