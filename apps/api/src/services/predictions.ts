@@ -18,6 +18,18 @@ export async function createPrediction(userId: string, matchId: string, input: P
       `Predictions currently target innings ${innings.number} of the ongoing cycle, but innings ${input.innings} was requested`,
     );
   }
+  const existing = await prisma.prediction.findFirst({
+    where: {
+      userId,
+      matchId,
+      cycle: innings.cycle,
+      inningsNumber: innings.number,
+      overNumber: input.over,
+    },
+  });
+  if (existing) {
+    throw conflict("You have already predicted this over");
+  }
   const latestBall = await prisma.ball.findFirst({
     where: { matchId, cycle: innings.cycle, inningsNumber: innings.number },
     orderBy: { seq: "desc" },

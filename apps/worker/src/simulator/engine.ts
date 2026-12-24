@@ -258,7 +258,7 @@ export async function generateBall(matchId: string): Promise<BallPayload | null>
   if (outcome.overComplete) {
     await getRedis().del(`leaderboard:${matchId}`).catch(() => null);
   }
-  await addCommentaryJob(matchId, outcome.payload.seq).catch((error) => {
+  void addCommentaryJob(matchId, outcome.payload.seq).catch((error) => {
     logger.warn({ err: error, matchId, seq: outcome.payload.seq }, "failed to enqueue commentary job");
   });
   if (outcome.inningsComplete) {

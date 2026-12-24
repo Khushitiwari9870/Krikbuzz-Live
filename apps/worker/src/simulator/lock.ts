@@ -16,6 +16,25 @@ end
 return 0
 `;
 
+const STATE_SCRIPT = `
+local current = redis.call("GET", KEYS[1])
+local owned = 0
+if current == ARGV[1] then
+  redis.call("EXPIRE", KEYS[1], ARGV[2])
+  owned = 1
+elseif current == false then
+  if redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[2], "NX") ~= false then
+    owned = 1
+  end
+end
+if owned == 0 then
+  return {0}
+end
+local paused = redis.call("GET", KEYS[2])
+local interval = redis.call("GET", KEYS[3])
+return {1, paused, interval}
+`;
+
 export class SimulatorLock {
   private readonly redis: Redis;
   private readonly matchId: string;
@@ -53,6 +72,38 @@ export class SimulatorLock {
     } catch {
       this.held = false;
       return false;
+    }
+  }
+
+  async acquireOrRenewWithState(
+    pausedKey: string,
+    intervalKey: string
+  ): Promise<{ owned: boolean; paused: boolean; interval: number | null }> {
+    const lockKey = simulatorLockKey(this.matchId);
+    try {
+      const result = (await this.redis.eval(
+        STATE_SCRIPT,
+        3,
+        lockKey,
+        pausedKey,
+        intervalKey,
+        this.ownerId,
+        String(this.ttlSeconds)
+      )) as [number] | [number, string | null, string | null];
+      if (result[0] !== 1) {
+        this.held = false;
+        return { owned: false, paused: false, interval: null };
+      }
+      this.held = true;
+      const intervalRaw = result[2] === null || result[2] === undefined ? null : Number(result[2]);
+      return {
+        owned: true,
+        paused: result[1] === "1",
+        interval: Number.isInteger(intervalRaw) ? intervalRaw : null
+      };
+    } catch {
+      this.held = false;
+      return { owned: false, paused: false, interval: null };
     }
   }
 

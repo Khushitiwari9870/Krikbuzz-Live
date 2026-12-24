@@ -65,41 +65,44 @@ let commentaryWorker: BullWorker | null = null;
 let summaryWorker: BullWorker | null = null;
 const lock = new SimulatorLock(getRedis(), matchId, env.WORKER_ID, env.LOCK_TTL_SECONDS);
 
-async function currentInterval(): Promise<number> {
-  const redis = getRedis();
-  const stored = await redis.get(simulatorIntervalKey(matchId)).catch(() => null);
-  const parsed = stored ? Number(stored) : NaN;
-  if (Number.isInteger(parsed) && parsed >= 1000 && parsed <= 3000) {
+async function currentInterval(state: { owned: boolean; paused: boolean; interval: number | null }): Promise<number> {
+  const parsed = state.interval;
+  if (parsed !== null && Number.isInteger(parsed) && parsed >= 1000 && parsed <= 3000) {
     return parsed;
   }
   return env.BALL_INTERVAL_MS;
 }
 
-async function tick(): Promise<void> {
+async function tick(state: { owned: boolean; paused: boolean; interval: number | null }): Promise<void> {
   if (!running) {
     return;
   }
-  try {
-    const owned = await lock.acquireOrRenew();
-    if (owned) {
-      const paused = await getRedis().get(simulatorPausedKey(matchId)).catch(() => null);
-      if (paused !== "1" && !generating) {
-        generating = true;
-        try {
-          await generateBall(matchId);
-        } finally {
-          generating = false;
-        }
-      }
-    }
-  } catch (error) {
-    logger.warn({ err: error, matchId }, "simulator tick failed");
-  }
-  const interval = await currentInterval().catch(() => env.BALL_INTERVAL_MS);
+  const interval = await currentInterval(state).catch(() => env.BALL_INTERVAL_MS);
   if (running) {
-    tickTimer = setTimeout(() => void tick(), interval);
+    tickTimer = setTimeout(() => void tickNext(), interval);
     tickTimer.unref();
   }
+  if (!state.owned || state.paused || generating) {
+    return;
+  }
+  generating = true;
+  try {
+    await generateBall(matchId);
+  } catch (error) {
+    logger.warn({ err: error, matchId }, "simulator tick failed");
+  } finally {
+    generating = false;
+  }
+}
+
+async function tickNext(): Promise<void> {
+  if (!running) {
+    return;
+  }
+  const state = await lock
+    .acquireOrRenewWithState(simulatorPausedKey(matchId), simulatorIntervalKey(matchId))
+    .catch(() => ({ owned: false, paused: false, interval: null }) as const);
+  await tick(state);
 }
 
 async function startCommandListener(): Promise<void> {
@@ -187,7 +190,7 @@ async function main(): Promise<void> {
   relayTimer = startOutboxRelay();
   await startCommandListener();
   running = true;
-  await tick();
+  await tickNext();
   logger.info({ matchId, workerId: env.WORKER_ID, intervalMs: env.BALL_INTERVAL_MS }, "simulator worker started");
 }
 
