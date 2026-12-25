@@ -7,6 +7,7 @@ export interface AiCompletionRequest {
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  validate?: (text: string) => boolean;
 }
 
 export interface AiCompletionResult {

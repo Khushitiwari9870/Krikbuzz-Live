@@ -87,14 +87,12 @@ async function moderate(text: string) {
       user: buildModerationUser(text),
       maxTokens: 260,
       temperature: 0,
-      timeoutMs: 5000,
+      timeoutMs: 8000,
+      validate: (response) => parseModerationVerdict(response) !== "UNKNOWN",
     });
     const verdict = parseModerationVerdict(result.text);
     if (verdict === "ABUSE") {
       throw payloadUnprocessable("Message rejected by moderation");
-    }
-    if (verdict === "UNKNOWN") {
-      throw payloadUnprocessable("Message rejected because moderation could not classify it");
     }
   } catch (error) {
     if (error instanceof AiUnavailableError) {

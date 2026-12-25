@@ -17,6 +17,7 @@ import { chatRoutes } from "./modules/chat.js";
 import { askRoutes } from "./modules/ask.js";
 import { simulateRoutes } from "./modules/simulate.js";
 import { hub } from "./websocket/hub.js";
+import { getRedis } from "./plugins/redis.js";
 
 async function buildServer() {
   const app = Fastify({
@@ -94,6 +95,7 @@ async function main() {
   const app = await buildServer();
   await app.listen({ port: env.PORT, host: env.HOST });
   hub.attach(app.server);
+  getRedis().ping().catch(() => null);
   logger.info({ port: env.PORT, providers: orchestratorProviderNames() }, "krikbuzz api listening");
 
   let shuttingDown = false;

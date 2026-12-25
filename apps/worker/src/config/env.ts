@@ -17,7 +17,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().default(""),
   AI_COMMENTARY_MODEL: z.string().default("recursive/flint-v1.1:free"),
   AI_ASK_MODEL: z.string().default("recursive/flint-v1.1:free"),
-  AI_MODERATION_MODEL: z.string().default("recursive/flint-v1.1:free"),
+  AI_MODERATION_MODEL: z.string().default("z-ai/glm-5.3:free"),
   AI_SUMMARY_MODEL: z.string().default("recursive/flint-v1.1:free"),
   GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(8000),

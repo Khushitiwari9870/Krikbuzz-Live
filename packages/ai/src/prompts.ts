@@ -56,12 +56,14 @@ export const MODERATION_SYSTEM = [
   "You are the moderation layer of a public cricket fan chat.",
   "Classify the given message as SAFE or ABUSE.",
   "ABUSE covers harassment, hate speech, slurs, threats, doxxing, spam links and explicit content.",
-  "Mild frustration and cricket banter is SAFE.",
-  "Respond with exactly one word: SAFE or ABUSE.",
+  "Mild frustration, cricket banter, sarcasm and casual fan talk is SAFE.",
+  'Respond with ONLY a JSON object in one of these shapes: {"verdict":"SAFE","reason":"..."} or {"verdict":"ABUSE","reason":"..."}.',
+  'Example: "that shot was terrible, what a waste of a review" -> {"verdict":"SAFE","reason":"cricket frustration"}',
+  'Example: "you are a worthless idiot" -> {"verdict":"ABUSE","reason":"personal insult"}',
 ].join(" ");
 
 export function buildModerationUser(text: string): string {
-  return `Message to classify: ${text}`;
+  return `Message to classify: ${text}\n\nRespond with the JSON verdict object only.`;
 }
 
 export const ASK_SYSTEM = [
@@ -92,6 +94,18 @@ export function buildSummaryUser(facts: unknown): string {
 export const FALLBACK_PREFIX = "this cannot be determined from the available match data";
 
 export function parseModerationVerdict(response: string): "SAFE" | "ABUSE" | "UNKNOWN" {
+  const start = response.indexOf("{");
+  const end = response.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try {
+      const parsed = JSON.parse(response.slice(start, end + 1)) as { verdict?: unknown };
+      if (parsed.verdict === "SAFE" || parsed.verdict === "ABUSE") {
+        return parsed.verdict;
+      }
+    } catch {
+      return "UNKNOWN";
+    }
+  }
   const match = response.toUpperCase().match(/\b(SAFE|ABUSE)\b/);
   if (!match) {
     return "UNKNOWN";

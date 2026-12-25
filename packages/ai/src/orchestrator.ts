@@ -39,6 +39,10 @@ export class AiOrchestrator {
       }
       try {
         const text = await provider.complete(request);
+        if (request.validate && !request.validate(text)) {
+          attempts.push({ provider: provider.name, reason: "unusable output" });
+          continue;
+        }
         this.circuits.set(provider.name, { failures: 0, openUntil: 0 });
         return { text, provider: provider.name };
       } catch (error) {
