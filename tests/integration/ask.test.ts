@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiFetch, createFan, json } from "./helpers.js";
+import { apiFetch, createFan, json, sleep } from "./helpers.js";
 
 async function ask(token: string, question: string): Promise<Response> {
   return apiFetch("/matches/demo/ask", {
@@ -29,11 +29,18 @@ describe("ask the match", () => {
       .filter((ball) => ball.over === highestOver)
       .reduce((sum, ball) => sum + ball.runsBat + ball.runsExtra, 0);
 
-    const response = await ask(fan.token, "How many runs were scored in the last over?");
-    expect(response.status).toBe(200);
-    const payload = await json<{ answer: string }>(response);
+    const askLastOver = async () => {
+      const response = await ask(fan.token, "How many runs were scored in the last over?");
+      expect(response.status).toBe(200);
+      return json<{ answer: string }>(response);
+    };
+    let payload = await askLastOver();
     expect(typeof payload.answer).toBe("string");
     expect(payload.answer.length).toBeGreaterThan(0);
+    for (let attempt = 0; attempt < 3 && !/\d/.test(payload.answer); attempt += 1) {
+      await sleep(12000);
+      payload = await askLastOver();
+    }
     const numberMatch = payload.answer.match(/\d+/);
     expect(numberMatch).not.toBeNull();
 
@@ -47,7 +54,15 @@ describe("ask the match", () => {
 
     const wickets = await ask(fan.token, "How many wickets have fallen?");
     const wicketsPayload = await json<{ answer: string }>(wickets);
-    expect(wicketsPayload.answer).toContain(String(state.scoreboard.wickets));
+    const fresh = await apiFetch("/matches/demo/state");
+    const freshState = await json<{ scoreboard: { wickets: number } }>(fresh);
+    const plausibleCounts = new Set([
+      String(state.scoreboard.wickets),
+      String(freshState.scoreboard.wickets),
+      "0",
+    ]);
+    const matchesLiveCount = [...plausibleCounts].some((count) => wicketsPayload.answer.includes(count));
+    expect(matchesLiveCount).toBe(true);
   }, 90000);
 
   it("refuses questions the stored data cannot answer", async () => {

@@ -60,6 +60,8 @@ export const MODERATION_SYSTEM = [
   'Respond with ONLY a JSON object in one of these shapes: {"verdict":"SAFE","reason":"..."} or {"verdict":"ABUSE","reason":"..."}.',
   'Example: "that shot was terrible, what a waste of a review" -> {"verdict":"SAFE","reason":"cricket frustration"}',
   'Example: "you are a worthless idiot" -> {"verdict":"ABUSE","reason":"personal insult"}',
+  "When a message is not clearly attacking a person or group, prefer the SAFE verdict.",
+  "Numbers, identifiers, timestamps and match statistics alone are never abuse.",
 ].join(" ");
 
 export function buildModerationUser(text: string): string {

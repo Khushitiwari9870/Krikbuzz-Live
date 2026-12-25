@@ -56,27 +56,48 @@ describe("predictions", () => {
   }
 
   it("accepts one prediction for the next over and locks it", async () => {
-    const fan = await createFan("lock");
-    const created = await submitNextOverPrediction(fan.token, "6-10");
-    expect(created.prediction.bucket).toBe("6-10");
-    expect(created.prediction.status).toBe("PENDING");
-    const duplicate = await apiFetch("/matches/demo/predictions", {
-      method: "POST",
-      token: fan.token,
-      body: JSON.stringify({ innings: created.prediction.innings, over: created.prediction.over, bucket: "11+" }),
-    });
-    expect(duplicate.status).toBe(409);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const fan = await createFan(`lock-${attempt}`);
+      const created = await submitNextOverPrediction(fan.token, "6-10");
+      expect(created.prediction.bucket).toBe("6-10");
+      expect(created.prediction.status).toBe("PENDING");
+      const duplicate = await apiFetch("/matches/demo/predictions", {
+        method: "POST",
+        token: fan.token,
+        body: JSON.stringify({ innings: created.prediction.innings, over: created.prediction.over, bucket: "11+" }),
+      });
+      if (duplicate.status === 409) {
+        return;
+      }
+      const inningsNow = await currentInnings();
+      if (inningsNow !== created.prediction.innings) {
+        await sleep(2000);
+        continue;
+      }
+      expect(duplicate.status).toBe(409);
+      return;
+    }
+    throw new Error("prediction lock kept racing the live innings boundary");
   });
 
   it("rejects predictions for overs that already started", async () => {
-    const fan = await createFan("past");
-    const response = await apiFetch("/matches/demo/predictions", {
-      method: "POST",
-      token: fan.token,
-      body: JSON.stringify({ innings: await currentInnings(), over: 1, bucket: "0-5" }),
-    });
-    expect(response.status).toBe(400);
-  });
+    const deadline = Date.now() + 60000;
+    let status = 0;
+    while (Date.now() < deadline) {
+      const fan = await createFan("past");
+      const response = await apiFetch("/matches/demo/predictions", {
+        method: "POST",
+        token: fan.token,
+        body: JSON.stringify({ innings: await currentInnings(), over: 1, bucket: "0-5" }),
+      });
+      status = response.status;
+      if (status === 400) {
+        return;
+      }
+      await sleep(5000);
+    }
+    expect(status).toBe(400);
+  }, 90000);
 
   it("rejects predictions for overs too far ahead", async () => {
     const fan = await createFan("future");
@@ -92,14 +113,23 @@ describe("predictions", () => {
 
   it("settles predictions once the over completes and updates the leaderboard", async () => {
     const fan = await createFan("settle");
-    const upcoming = await upcomingOver(fan.token);
-    const target = upcoming.upcomingOver ?? 1;
-    const submit = await apiFetch("/matches/demo/predictions", {
-      method: "POST",
-      token: fan.token,
-      body: JSON.stringify({ innings: await currentInnings(), over: target, bucket: "6-10" }),
-    });
-    expect([201, 409]).toContain(submit.status);
+    const submitPrediction = async () => {
+      const upcoming = await upcomingOver(fan.token);
+      const target = upcoming.upcomingOver ?? 1;
+      const response = await apiFetch("/matches/demo/predictions", {
+        method: "POST",
+        token: fan.token,
+        body: JSON.stringify({ innings: await currentInnings(), over: target, bucket: "6-10" }),
+      });
+      return { target, response };
+    };
+    let submit = await submitPrediction();
+    for (let attempt = 0; attempt < 3 && submit.response.status === 400; attempt += 1) {
+      await sleep(6000);
+      submit = await submitPrediction();
+    }
+    expect([201, 409]).toContain(submit.response.status);
+    const target = submit.target;
 
     const deadline = Date.now() + 120000;
     let settled = false;

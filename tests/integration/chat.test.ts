@@ -37,12 +37,13 @@ describe("chat moderation and rate limiting", () => {
       body: JSON.stringify({ text: "you absolute motherfucker" }),
     });
     expect(abusive.status).toBe(422);
-    const marker = `clean-marker-${Date.now()}`;
-    await apiFetch("/matches/demo/chat", {
+    const marker = `krkz${Math.random().toString(36).slice(2, 8)}`;
+    const cleanPost = await apiFetch("/matches/demo/chat", {
       method: "POST",
       token: fan.token,
-      body: JSON.stringify({ text: `sharing ${marker} politely` }),
+      body: JSON.stringify({ text: `that cover drive felt ${marker} good to watch, top knock` }),
     });
+    expect(cleanPost.status).toBe(201);
     const history = await apiFetch("/matches/demo/chat?limit=100");
     const list = await json<{ messages: Array<{ text: string }> }>(history);
     expect(list.messages.some((message) => message.text.includes("motherfucker"))).toBe(false);
