@@ -16,6 +16,7 @@ import { leaderboardRoutes } from "./modules/leaderboard.js";
 import { chatRoutes } from "./modules/chat.js";
 import { askRoutes } from "./modules/ask.js";
 import { simulateRoutes } from "./modules/simulate.js";
+import { pushRoutes } from "./modules/push.js";
 import { hub } from "./websocket/hub.js";
 import { getRedis } from "./plugins/redis.js";
 
@@ -87,6 +88,7 @@ async function buildServer() {
   await app.register(chatRoutes, { prefix: "/api" });
   await app.register(askRoutes, { prefix: "/api" });
   await app.register(simulateRoutes, { prefix: "/api" });
+  await app.register(pushRoutes, { prefix: "/api" });
 
   return app;
 }

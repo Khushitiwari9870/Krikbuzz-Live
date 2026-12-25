@@ -24,3 +24,4 @@ export function chatRateKey(userId: string, matchId: string, windowBucket: numbe
 
 export const COMMENTARY_QUEUE = "krikbuzz-commentary";
 export const SUMMARY_QUEUE = "krikbuzz-summary";
+export const WICKET_PUSH_QUEUE = "krikbuzz-wicket-push";

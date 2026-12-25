@@ -45,9 +45,23 @@ export const simulateSchema = z
   })
   .default({ action: "advance" });
 
+export const pushSubscribeSchema = z.object({
+  endpoint: z.url().max(2048),
+  keys: z.object({
+    p256dh: z.string().min(16).max(256),
+    auth: z.string().min(4).max(256),
+  }),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.url().max(2048),
+});
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PredictionInput = z.infer<typeof predictionSchema>;
 export type ChatInput = z.infer<typeof chatSchema>;
 export type AskInput = z.infer<typeof askSchema>;
 export type SimulateInput = z.infer<typeof simulateSchema>;
+export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
+export type PushUnsubscribeInput = z.infer<typeof pushUnsubscribeSchema>;

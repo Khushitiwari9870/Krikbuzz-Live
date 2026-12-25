@@ -37,6 +37,7 @@ export function createOpenRouterProvider(options: OpenRouterProviderOptions): Ai
             ],
             max_tokens: request.maxTokens ?? 220,
             temperature: request.temperature ?? 0.5,
+            reasoning: { enabled: false },
           }),
         });
         if (!response.ok) {

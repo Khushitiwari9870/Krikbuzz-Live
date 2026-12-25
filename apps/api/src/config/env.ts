@@ -22,12 +22,12 @@ const envSchema = z.object({
   APP_URL: z.string().default("http://localhost:3000"),
   OPENROUTER_API_KEY: z.string().default(""),
   GEMINI_API_KEY: z.string().default(""),
-  AI_COMMENTARY_MODEL: z.string().default("recursive/flint-v1.1:free"),
-  AI_ASK_MODEL: z.string().default("recursive/flint-v1.1:free"),
-  AI_MODERATION_MODEL: z.string().default("z-ai/glm-5.3:free"),
-  AI_SUMMARY_MODEL: z.string().default("recursive/flint-v1.1:free"),
+  AI_COMMENTARY_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free"),
+  AI_ASK_MODEL: z.string().default("nvidia/nemotron-3-ultra-550b-a55b:free"),
+  AI_MODERATION_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free"),
+  AI_SUMMARY_MODEL: z.string().default("nvidia/nemotron-3-ultra-550b-a55b:free"),
   GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(8000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   AI_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
   AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(1000).max(600000).default(60000),
   WS_MAX_CLIENTS: z.coerce.number().int().min(10).max(200000).default(10000),
@@ -37,6 +37,7 @@ const envSchema = z.object({
   MATCH_OVERS_LIMIT: z.coerce.number().int().min(1).max(50).default(20),
   BALL_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(2800),
   ASK_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(10),
+  VAPID_PUBLIC_KEY: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

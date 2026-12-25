@@ -16,7 +16,7 @@ import { getRedis } from "../plugins/redis.js";
 import { logger } from "../plugins/logger.js";
 import { getBallNotifier } from "../plugins/pg-notify.js";
 import { decideDelivery } from "./probabilities.js";
-import { addCommentaryJob, addSummaryJob } from "../queues.js";
+import { addCommentaryJob, addSummaryJob, addWicketPushJob } from "../queues.js";
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
@@ -280,6 +280,11 @@ export async function generateBall(matchId: string): Promise<BallPayload | null>
   void addCommentaryJob(matchId, outcome.payload.seq).catch((error) => {
     logger.warn({ err: error, matchId, seq: outcome.payload.seq }, "failed to enqueue commentary job");
   });
+  if (outcome.payload.isWicket) {
+    void addWicketPushJob(matchId, outcome.payload.seq).catch((error) => {
+      logger.warn({ err: error, matchId, seq: outcome.payload.seq }, "failed to enqueue wicket push job");
+    });
+  }
   if (outcome.inningsComplete) {
     await addSummaryJob(outcome.inningsId).catch((error) => {
       logger.warn({ err: error, inningsId: outcome.inningsId }, "failed to enqueue summary job");

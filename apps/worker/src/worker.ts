@@ -15,6 +15,7 @@ import { SimulatorLock } from "./simulator/lock.js";
 import { generateBall } from "./simulator/engine.js";
 import { createCommentaryWorker } from "./processors/commentary.js";
 import { createSummaryWorker } from "./processors/summary.js";
+import { createWicketPushWorker } from "./processors/push.js";
 import { startOutboxRelay } from "./outbox/relay.js";
 import { closeQueues } from "./queues.js";
 import { getBallNotifier } from "./plugins/pg-notify.js";
@@ -64,6 +65,7 @@ let generating = false;
 let relayTimer: NodeJS.Timeout | null = null;
 let commentaryWorker: BullWorker | null = null;
 let summaryWorker: BullWorker | null = null;
+let wicketPushWorker: BullWorker | null = null;
 const lock = new SimulatorLock(getRedis(), matchId, env.WORKER_ID, env.LOCK_TTL_SECONDS);
 
 async function currentInterval(state: { owned: boolean; paused: boolean; interval: number | null }): Promise<number> {
@@ -167,6 +169,9 @@ async function shutdown(signal: string): Promise<void> {
     if (summaryWorker) {
       await summaryWorker.close();
     }
+    if (wicketPushWorker) {
+      await wicketPushWorker.close();
+    }
     await getBallNotifier().close();
     await closeQueues();
     await closeRedis();
@@ -183,11 +188,15 @@ async function main(): Promise<void> {
   await ensureMatchAndInnings();
   commentaryWorker = createCommentaryWorker();
   summaryWorker = createSummaryWorker();
+  wicketPushWorker = createWicketPushWorker();
   commentaryWorker.on("failed", (job, error) => {
     logger.warn({ jobId: job?.id, err: error }, "commentary job failed");
   });
   summaryWorker.on("failed", (job, error) => {
     logger.warn({ jobId: job?.id, err: error }, "summary job failed");
+  });
+  wicketPushWorker.on("failed", (job, error) => {
+    logger.warn({ jobId: job?.id, err: error }, "wicket push job failed");
   });
   relayTimer = startOutboxRelay();
   await startCommandListener();

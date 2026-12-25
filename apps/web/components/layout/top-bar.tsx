@@ -1,42 +1,137 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Activity, Bell, BellOff, LogIn, LogOut, Trophy, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Activity, Bell, BellOff, Loader2, LogIn, LogOut, Trophy, UserRound } from "lucide-react";
 import { ConnectionBadge } from "./connection-badge";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+type PushState = "unsupported" | "busy" | "off" | "on";
+
+function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const normalized = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(normalized);
+  const bytes = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index += 1) {
+    bytes[index] = raw.charCodeAt(index);
+  }
+  return bytes;
+}
+
+async function activePushSubscription(): Promise<PushSubscription | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return null;
+  }
+  const registration = await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
+}
 
 export function TopBar() {
   const { user, logout } = useAuth();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [notificationsSupported, setNotificationsSupported] = useState(false);
+  const router = useRouter();
+  const [pushState, setPushState] = useState<PushState>("busy");
+  const [pushNotice, setPushNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return;
-    }
-    setNotificationsSupported(true);
-    setNotificationsEnabled(
-      Notification.permission === "granted" && window.localStorage.getItem("krikbuzz-wicket-alerts") !== "off",
-    );
+    let cancelled = false;
+    const load = async () => {
+      const subscription = await activePushSubscription().catch(() => null);
+      if (cancelled) {
+        return;
+      }
+      setPushState(subscription ? "on" : "off");
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const toggleNotifications = async () => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return;
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) {
+        clearTimeout(noticeTimer.current);
+      }
+    };
+  }, []);
+
+  const showNotice = (message: string) => {
+    setPushNotice(message);
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
     }
-    if (Notification.permission === "granted") {
-      const disable = window.localStorage.getItem("krikbuzz-wicket-alerts") === "off";
-      window.localStorage.setItem("krikbuzz-wicket-alerts", disable ? "on" : "off");
-      setNotificationsEnabled(disable);
+    noticeTimer.current = setTimeout(() => setPushNotice(null), 4000);
+  };
+
+  const disablePush = async () => {
+    const subscription = await activePushSubscription().catch(() => null);
+    if (subscription) {
+      await api.pushUnsubscribe(subscription.endpoint).catch(() => null);
+      await subscription.unsubscribe().catch(() => null);
+    }
+  };
+
+  const enablePush = async () => {
+    if (!("Notification" in window)) {
+      showNotice("This browser does not support notifications.");
       return;
     }
     const permission = await Notification.requestPermission();
-    const granted = permission === "granted";
-    window.localStorage.setItem("krikbuzz-wicket-alerts", granted ? "on" : "off");
-    setNotificationsEnabled(granted);
+    if (permission !== "granted") {
+      showNotice("Wicket alerts are blocked in browser settings.");
+      return;
+    }
+    const config = await api.pushConfig().catch(() => null);
+    if (!config?.publicKey) {
+      showNotice("Wicket alerts are not configured on the server yet.");
+      return;
+    }
+    const registration = await navigator.serviceWorker.ready;
+    const existing = await registration.pushManager.getSubscription();
+    const subscription =
+      existing ??
+      (await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64ToUint8Array(config.publicKey),
+      }));
+    const raw = subscription.toJSON();
+    if (!raw.endpoint || !raw.keys?.p256dh || !raw.keys?.auth) {
+      showNotice("This browser did not return a complete push subscription.");
+      return;
+    }
+    await api.pushSubscribe({ endpoint: raw.endpoint, keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth } });
+  };
+
+  const togglePush = async () => {
+    if (pushState === "unsupported" || pushState === "busy") {
+      return;
+    }
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const next = pushState !== "on";
+    setPushState("busy");
+    try {
+      if (next) {
+        await enablePush();
+        setPushState("on");
+        showNotice("Wicket alerts on. You will be pinged even when the tab is closed.");
+      } else {
+        await disablePush();
+        setPushState("off");
+        showNotice("Wicket alerts off.");
+      }
+    } catch {
+      setPushState("off");
+      showNotice("Could not change wicket alerts. Please try again.");
+    }
   };
 
   return (
@@ -59,21 +154,25 @@ export function TopBar() {
             <NavLink href="/ask" label="Ask" />
           </nav>
           <ConnectionBadge className="ml-1" />
-          {notificationsSupported ? (
+          {pushState === "unsupported" ? null : (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => void toggleNotifications()}
-              aria-label={notificationsEnabled ? "Wicket alerts on" : "Wicket alerts off"}
-              title="Wicket alerts"
+              onClick={() => void togglePush()}
+              disabled={pushState === "busy"}
+              aria-label={pushState === "on" ? "Wicket alerts on" : "Wicket alerts off"}
+              aria-pressed={pushState === "on"}
+              title="Wicket push alerts"
             >
-              {notificationsEnabled ? (
+              {pushState === "busy" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : pushState === "on" ? (
                 <Bell className="h-4 w-4 text-field-400" aria-hidden="true" />
               ) : (
                 <BellOff className="h-4 w-4" aria-hidden="true" />
               )}
             </Button>
-          ) : null}
+          )}
           {user ? (
             <div className="flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs font-semibold text-mist-300 sm:flex">
@@ -99,6 +198,15 @@ export function TopBar() {
           )}
         </div>
       </div>
+      {pushNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-ink-700 bg-ink-900/95 px-4 py-2 text-center text-xs font-semibold text-frost-100 shadow-lg"
+        >
+          {pushNotice}
+        </div>
+      ) : null}
     </header>
   );
 }

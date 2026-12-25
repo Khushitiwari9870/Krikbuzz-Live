@@ -98,7 +98,7 @@ async function moderate(text: string) {
       user: buildModerationUser(text),
       maxTokens: 260,
       temperature: 0,
-      timeoutMs: 8000,
+      timeoutMs: 12000,
       validate: (response) => parseModerationVerdict(response) !== "UNKNOWN",
     });
     const verdict = parseModerationVerdict(result.text);

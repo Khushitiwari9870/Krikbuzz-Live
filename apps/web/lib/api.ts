@@ -95,4 +95,9 @@ export const api = {
   ask: (question: string) => request<{ answer: string }>(`/matches/${MATCH_ID}/ask`, { method: "POST", body: JSON.stringify({ question }) }),
   simulate: (body: { action: string; intervalMs?: number }) =>
     request<{ accepted: boolean; action: string }>(`/matches/${MATCH_ID}/simulate`, { method: "POST", body: JSON.stringify(body) }),
+  pushConfig: () => request<{ publicKey: string }>("/push/config", { method: "GET" }, { auth: false }),
+  pushSubscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ subscribed: boolean; endpoint: string }>("/push/subscribe", { method: "POST", body: JSON.stringify(body) }),
+  pushUnsubscribe: (endpoint: string) =>
+    request<{ subscribed: boolean; removed: number }>("/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) }),
 };

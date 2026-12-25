@@ -18,6 +18,43 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+self.addEventListener("push", (event) => {
+  if (!event.data) {
+    return;
+  }
+  let payload = {};
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { title: "Krikbuzz Live", body: event.data.text(), url: "/" };
+  }
+  const data = payload || {};
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Krikbuzz Live", {
+      body: data.body || "",
+      tag: data.tag || "krikbuzz-wicket",
+      icon: "/icon.svg",
+      badge: "/icon.svg",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const target = (event.notification.data && event.notification.data.url) || "/";
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          return client.focus().then(() => client.navigate(target));
+        }
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") {
