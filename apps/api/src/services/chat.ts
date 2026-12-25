@@ -54,13 +54,24 @@ async function enforceRateLimit(userId: string, matchId: string) {
   const key = `chat:rate:${matchId}:${userId}`;
   const now = Date.now();
   try {
-    const pipeline = redis.multi();
-    pipeline.zremrangebyscore(key, 0, now - RATE_WINDOW_MS);
-    pipeline.zadd(key, now, `${now}:${Math.random().toString(36).slice(2, 8)}`);
-    pipeline.zcard(key);
-    pipeline.expire(key, CHAT_RATE_LIMIT_WINDOW_SECONDS + 2);
-    const results = await pipeline.exec();
-    const count = Array.isArray(results) ? Number(results[2]?.[1] ?? 0) : 0;
+    let count = 0;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const pipeline = redis.multi();
+        pipeline.zremrangebyscore(key, 0, now - RATE_WINDOW_MS);
+        pipeline.zadd(key, now, `${now}:${Math.random().toString(36).slice(2, 8)}`);
+        pipeline.zcard(key);
+        pipeline.expire(key, CHAT_RATE_LIMIT_WINDOW_SECONDS + 2);
+        const results = await pipeline.exec();
+        count = Array.isArray(results) ? Number(results[2]?.[1] ?? 0) : 0;
+        break;
+      } catch (error) {
+        if (attempt === 1) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    }
     if (count > CHAT_RATE_LIMIT_MAX) {
       throw new AppError(
         429,
