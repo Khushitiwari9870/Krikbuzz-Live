@@ -1,11 +1,20 @@
 import type { NextConfig } from "next";
 
+const proxyTarget = process.env.API_PROXY_TARGET ?? "";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
   experimental: {
     agentUpgrade: false,
   },
+  ...(proxyTarget
+    ? {
+        async rewrites() {
+          return [{ source: "/api/:path*", destination: `${proxyTarget}/:path*` }];
+        },
+      }
+    : {}),
   async headers() {
     return [
       {

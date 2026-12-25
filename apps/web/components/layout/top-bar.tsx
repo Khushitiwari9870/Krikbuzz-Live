@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, LogIn, LogOut, Trophy, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Activity, Bell, BellOff, LogIn, LogOut, Trophy, UserRound } from "lucide-react";
 import { ConnectionBadge } from "./connection-badge";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,6 +10,35 @@ import { cn } from "@/lib/utils";
 
 export function TopBar() {
   const { user, logout } = useAuth();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [notificationsSupported, setNotificationsSupported] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      return;
+    }
+    setNotificationsSupported(true);
+    setNotificationsEnabled(
+      Notification.permission === "granted" && window.localStorage.getItem("krikbuzz-wicket-alerts") !== "off",
+    );
+  }, []);
+
+  const toggleNotifications = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      return;
+    }
+    if (Notification.permission === "granted") {
+      const disable = window.localStorage.getItem("krikbuzz-wicket-alerts") === "off";
+      window.localStorage.setItem("krikbuzz-wicket-alerts", disable ? "on" : "off");
+      setNotificationsEnabled(disable);
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    const granted = permission === "granted";
+    window.localStorage.setItem("krikbuzz-wicket-alerts", granted ? "on" : "off");
+    setNotificationsEnabled(granted);
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-ink-800/80 bg-ink-950/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-4 md:h-16 md:max-w-5xl">
@@ -29,6 +59,21 @@ export function TopBar() {
             <NavLink href="/ask" label="Ask" />
           </nav>
           <ConnectionBadge className="ml-1" />
+          {notificationsSupported ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void toggleNotifications()}
+              aria-label={notificationsEnabled ? "Wicket alerts on" : "Wicket alerts off"}
+              title="Wicket alerts"
+            >
+              {notificationsEnabled ? (
+                <Bell className="h-4 w-4 text-field-400" aria-hidden="true" />
+              ) : (
+                <BellOff className="h-4 w-4" aria-hidden="true" />
+              )}
+            </Button>
+          ) : null}
           {user ? (
             <div className="flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs font-semibold text-mist-300 sm:flex">

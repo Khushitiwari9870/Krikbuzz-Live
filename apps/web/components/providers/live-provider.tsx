@@ -8,6 +8,25 @@ import { LiveSocket, type SocketStatus } from "@/lib/ws-client";
 const MAX_BALLS = 400;
 const MAX_CHAT = 120;
 
+function maybeNotifyWicket(ball: BallPayload): void {
+  if (typeof window === "undefined" || !ball.isWicket) {
+    return;
+  }
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    return;
+  }
+  if (window.localStorage.getItem("krikbuzz-wicket-alerts") === "off") {
+    return;
+  }
+  const title = `Wicket! ${ball.batsman} ${ball.wicketType ?? "out"}`;
+  const body = `${ball.battingTeam} ${ball.teamRuns}/${ball.teamWickets} after ${oversText(ball.legalBalls)} overs`;
+  try {
+    new Notification(title, { body, tag: `krikbuzz-wicket-${ball.seq}`, icon: "/icon.svg" });
+  } catch {
+    return;
+  }
+}
+
 interface LiveContextValue {
   status: SocketStatus;
   attempts: number;
@@ -97,6 +116,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     scoreboardRef.current = nextScoreboard;
     setScoreboard(nextScoreboard);
     setLastBallAt(Date.now());
+    maybeNotifyWicket(ball);
     if (ball.overComplete) {
       setOverCompletedAt(Date.now());
     }
