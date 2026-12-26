@@ -9,7 +9,7 @@
                 └─────────┬──────────────┘
              REST (HTTPS)│  WebSocket (WSS)
                 ┌─────────▼──────────────┐        ┌─────────────────────────┐
-                │ Fastify API + WS hub  │◄──────►│ Upstash Redis           │
+                │ Fastify API + WS hub  │◄──────►│ Railway Redis           │
                 │ (Railway service)     │ pub/sub└─────────────────────────┘
                 └─────────┬──────────────┘        ┌─────────────────────────┐
                           │                       │ BullMQ queues          │
@@ -110,7 +110,11 @@ Order of operations per message: authentication → shared Redis sliding-window 
 
 ## AI provider abstraction
 
-`packages/ai` exposes one orchestrator with per-provider circuit breakers. Providers: OpenRouter (primary, per-task models) and Google Gemini (fallback). Failures are classified (timeout, HTTP, quota, network, unusable output) and feed breakers; quota failures hold a circuit open for the server-advertised cooldown. Prompts are grounded by construction: commentary receives only ball facts, Ask the Match receives only a computed fact sheet, moderation receives only the message. Ask the Match additionally resolves common statistical questions deterministically from PostgreSQL before any model is consulted and refuses what the data cannot answer. All AI work is strictly asynchronous to the live path and budget-capped per day; when budgets or provider quotas are exhausted, commentary falls back to a factual template generator (clearly identified by its `engine` provider tag and no AI badge in the UI).
+`packages/ai` exposes one orchestrator with per-provider circuit breakers. Providers: Google Gemini (primary) and OpenRouter (fallback, per-task models); the chain order comes from `AI_PROVIDER_ORDER` so free-tier daily quotas can be respected without code changes. OpenRouter completions send `reasoning.enabled=false` because the free Nemotron models are reasoning-tuned and would otherwise spend the whole token budget on chain-of-thought and return empty content. Failures are classified (timeout, HTTP, quota, network, unusable output) and feed breakers; quota failures hold a circuit open for the server-advertised cooldown. Prompts are grounded by construction: commentary receives only ball facts, Ask the Match receives only a computed fact sheet, moderation receives only the message. Ask the Match additionally resolves common statistical questions deterministically from PostgreSQL before any model is consulted and refuses what the data cannot answer. All AI work is strictly asynchronous to the live path and budget-capped per day; when budgets or provider quotas are exhausted, commentary falls back to a factual template generator (clearly identified by its `engine` provider tag and no AI badge in the UI).
+
+## Wicket push notifications
+
+Push is genuine Web Push (RFC 8291 encryption with VAPID identity), not in-page notifications. The API exposes `GET /api/push/config` (public key), `POST /api/push/subscribe` and `POST /api/push/unsubscribe`; subscriptions are stored per user with a unique endpoint constraint. The browser subscribes through `PushManager` with the server public key and the service worker handles the `push` and `notificationclick` events, so wickets notify fans even when the tab is closed. When a wicket ball commits, the simulator enqueues a `krikbuzz-wicket-push` BullMQ job; the worker builds the notification text from the ball row only, sends through `web-push` in batches with a TTL, and prunes subscriptions that answer 404/410. Push delivery never runs on the request path and never blocks the ball broadcast.
 
 ## Background job processing
 
@@ -148,4 +152,4 @@ The stateless API tier scales horizontally behind Railway; Redis pub/sub fans ev
 
 - **Vercel** hosts the Next.js production build (`rootDirectory: apps/web`). `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_WS_URL` point at the Railway service.
 - **Railway** runs two services from the repository root: `api` (KRIKBUZZ_ROLE=api, HTTP + WebSocket, health-check on `/api/health`) and `worker` (KRIKBUZZ_ROLE=worker, simulator + queues + relay), built with Railpack, restart policy ON_FAILURE, region pinned near the database.
-- **Neon** provides PostgreSQL (pooled URL for queries, direct URL for migrations and LISTEN). **Upstash** provides TLS Redis.
+- **Neon** provides PostgreSQL (pooled URL for queries, direct URL for migrations and LISTEN). **Railway Redis** serves the private network for pub/sub, rate limiting, BullMQ and simulator coordination; it replaced the original Upstash instance whose free command quota was exhausted. **Vercel** serves the Next.js frontend from the `apps/web` root directory.
