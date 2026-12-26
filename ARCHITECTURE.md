@@ -2,23 +2,32 @@
 
 ## High-level architecture
 
-```
-                ┌────────────────────────┐
-                │  Next.js web (Vercel)  │
-                │  match centre PWA      │
-                └─────────┬──────────────┘
-             REST (HTTPS)│  WebSocket (WSS)
-                ┌─────────▼──────────────┐        ┌─────────────────────────┐
-                │ Fastify API + WS hub  │◄──────►│ Railway Redis           │
-                │ (Railway service)     │ pub/sub└─────────────────────────┘
-                └─────────┬──────────────┘        ┌─────────────────────────┐
-                          │                       │ BullMQ queues          │
-                ┌─────────▼──────────────┐  jobs  └───────────▲─────────────┘
-                │ Neon PostgreSQL 17    │◄────────────────────┐│
-                │ (Prisma, outbox)     │        ┌─────────────▼─────────────┐
-                └─────────▲──────────────┘        │ Worker (Railway service) │
-                          │ LISTEN/NOTIFY         │ simulator + processors   │
-                          └───────────────────────┴──────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph clients["Fans (mobile / desktop / PWA)"]
+        WEBUI["Next.js web app<br/>match centre PWA"]
+    end
+    subgraph vercel["Vercel"]
+        NEXT["Next.js production build<br/>(apps/web)"]
+    end
+    subgraph railway["Railway"]
+        API["Fastify API + WS hub<br/>(apps/api, stateless)"]
+        WORKER["Worker<br/>(apps/worker: simulator,<br/>BullMQ processors, outbox relay)"]
+        REDIS[("Redis<br/>pub/sub + BullMQ + rate limits")]
+    end
+    subgraph neon["Neon"]
+        PG[("PostgreSQL 17<br/>Prisma, balls ledger, outbox")]
+    end
+
+    WEBUI -->|HTTPS REST| NEXT
+    WEBUI -->|"WSS /ws?matchId=&since="| API
+    API <-->|pub/sub + cache| REDIS
+    API -->|queries / replay| PG
+    API <-->|"LISTEN/NOTIFY fast lane"| PG
+    WORKER -->|ball transactions / settlement| PG
+    WORKER -->|queues + lock + commands| REDIS
+    WORKER -->|"NOTIFY after commit"| PG
+    NEXT -.->|static assets only| WEBUI
 ```
 
 Three runtime processes share two data stores:
@@ -91,6 +100,73 @@ Clients that reconnect send their last processed sequence as `since` and receive
 ## Sequence-number strategy
 
 `Match.currentSeq` is a monotonically increasing integer incremented inside the ball transaction. It never resets: innings transitions and simulation cycles do not touch it. It serves as the publication cursor (replay high-water mark), the client cursor and the dedup key. The `(matchId, seq)` unique constraint plus counter increment inside the transaction make duplicate or out-of-order sequences impossible.
+
+## Ball lifecycle (end to end)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Worker (simulator)
+    participant PG as PostgreSQL
+    participant R as Redis
+    participant A as API (WS hub)
+    participant F as Fan (browser)
+
+    W->>PG: BEGIN ball transaction<br/>(increment currentSeq, insert Ball,<br/>update Innings, settle predictions)
+    PG-->>W: committed
+    W->>PG: NOTIFY krikbuzz_ball_events (payload)
+    W->>R: XADD outbox event (fallback)
+    W->>R: enqueue commentary / wicket-push jobs
+    PG-->>A: LISTEN delivery (sub-100 ms fast lane)
+    A->>F: {"type":"ball", seq, ...} (live sockets)
+    A->>R: PUBLISH match:demo:events (cross-instance)
+    R-->>A: fan-out on every API instance
+    Note over F: reconnect sends since=<lastSeq>,<br/>hub replays the gap from PG first,<br/>then flips to live and emits "synced"
+```
+
+## Authentication and authorization flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant F as Fan (browser)
+    participant A as API
+    participant PG as PostgreSQL
+
+    F->>A: POST /api/auth/signup {email, password, name}
+    A->>PG: create user (Argon2id hash, role from ADMIN_EMAILS allowlist)
+    A-->>F: {token (HS256 JWT), user {role}}
+    Note over F: token stored in localStorage,<br/>sent as Bearer on every request
+    F->>A: any request + Authorization: Bearer <token>
+    A->>A: onRequest hook verifies signature<br/>and maps role from the signed claims
+    alt admin-only endpoint (POST /matches/:id/simulate)
+        A-->>F: 403 unless the token's role is ADMIN
+    end
+    A-->>F: 200/201 response
+```
+
+Roles are assigned exclusively on the server: `roleForEmail` reads the `ADMIN_EMAILS` environment allowlist at signup, existing accounts are promoted on their next login, and clients can never submit a role. Every protected handler calls `requireUser` or `requireAdmin`, which read the role from the verified token, not from the request.
+
+## Technical trade-offs
+
+| Decision | Chosen | Rejected alternative | Why |
+| --- | --- | --- | --- |
+| Realtime transport | native `ws` WebSocket hub | Socket.IO | no sticky sessions needed, smaller payload protocol, full control of replay semantics; the hub is stateless so instances scale horizontally behind Redis pub/sub |
+| Ball broadcast path | PostgreSQL LISTEN/NOTIFY (fast lane) + Redis pub/sub (bus) | Redis only | balls fan out in the same region as the database commit without a Redis hop; Redis still guarantees cross-instance delivery and carries every other event type |
+| Delivery guarantee | transactional outbox + at-least-once with client `seq` dedup | exactly-once messaging | true exactly-once is impractical; the unique `(matchId, seq)` constraint plus `seq > lastSeq` filtering gives the same visible result |
+| Prediction settlement | inside the ball transaction | scheduled job | scores can never lag or double-settle; the over that completes a prediction is the same transaction that inserts its last ball |
+| AI placement | async BullMQ jobs + deterministic fallbacks | inline AI in request path | live feed never waits on a model; budgets and provider failures degrade to factual templates instead of breaking |
+| State on the wire | server-authoritative ball snapshots | client-side scorekeeping | every ball row carries the derived score, so any client can rebuild the scoreboard from the ledger alone and no client bug can corrupt state |
+| Auth | stateless JWT + Argon2id | server sessions | no session store to scale or lose; roles ride inside the signed token and are re-checked per request |
+
+## Known limitations
+
+- Socket replay is bounded to the last 600 balls; older history is reachable only through `GET /api/matches/:id/balls?since=`.
+- The chat rate limiter is correct but its window is measured at request time, so AI moderation latency can stretch six sequential messages past ten seconds of wall clock (six concurrent messages always trigger the 429).
+- Deterministic "Ask the match" routing can match an unusual phrasing loosely and answer with a related grounded fact instead of refusing; it never fabricates numbers.
+- The worker honours `pause` on the next tick, so one in-flight delivery may still land.
+- Redis is a single instance and the first single-piece scale ceiling; no 100k-client load test has been run.
+- Web Push and voice ask depend on browser capabilities (iOS Safari needs the PWA installed for push).
 
 ## Redis pub/sub and multi-instance support
 

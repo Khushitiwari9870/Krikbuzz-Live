@@ -209,6 +209,24 @@ pnpm start              # runs api or worker based on KRIKBUZZ_ROLE
 
 Signups whose email appears in `ADMIN_EMAILS` are granted the admin role server-side; existing accounts are promoted on their next login. Admin-only endpoints (such as `/simulate`) verify the role from the signed token on every request.
 
+## Test accounts
+
+The live deployment ships with a ready-made fan account for quick access:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Fan (demo) | `demo.fan@krikbuzz.live` | `Krikbuzz-Demo-2026!` |
+
+Anyone can also create a fresh fan account through the signup page in seconds — the API contract (`POST /api/auth/signup`) is open to all. The administrator account belongs to the repository owner and is driven by the `ADMIN_EMAILS` allowlist; evaluators can confirm server-side role enforcement by calling `POST /api/matches/demo/simulate` with any fan token and receiving HTTP 403.
+
+## AI usage log
+
+How AI was used while building Krikbuzz Live:
+
+- **Code assistance** — AI coding assistants were used for scaffolding components, drafting TypeScript utilities and debugging build or type errors. Every generated section was read, tested and adapted by the author, who owns and can explain the final code; the comment-free source policy (`pnpm audit:code`) and the strict TypeScript build keep the shipped surface deliberate.
+- **Runtime AI features (in-product, graded)** — per-ball commentary, chat moderation, "Ask the match" and innings summaries call Google Gemini first with OpenRouter as fallback behind one provider abstraction (`packages/ai`), with circuit breakers, per-task models, daily budgets and factual template fallbacks. Models only ever see facts computed from the database, never free-form context.
+- **No AI-generated match state** — the cricket simulation is deterministic server-side logic (`apps/worker/src/simulator`); no model output ever becomes match state, so the scoreboard is always reproducible from stored deliveries.
+
 ## Troubleshooting
 
 - **API fails to start** — the environment validator prints the missing variable; fill `.env` and retry.
@@ -217,6 +235,17 @@ Signups whose email appears in `ADMIN_EMAILS` are granted the admin role server-
 - **AI commentary shows no badge** — commentary falls back to the factual template engine when provider budgets or quotas are exhausted; the badge appears only on model-generated lines. Free-tier keys allow a limited number of model calls per day (Gemini about 250, OpenRouter about 50 without credit), so `COMMENTARY_AI_DAILY_BUDGET` keeps highlights inside the quota; adding 10 dollars of OpenRouter credit unlocks 1000 free-model requests per day, after which `AI_PROVIDER_ORDER=openrouter,gemini` makes OpenRouter primary again.
 - **Chat returns 503** — the shared rate limiter could not reach Redis; retry shortly.
 - **Push notifications do not arrive** — check that `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are set on both Railway services, that the bell shows the on state, and that the browser granted notification permission; iOS additionally requires the PWA to be installed to the home screen.
+
+## Known limitations
+
+- WebSocket replay covers the most recent 600 balls; older history is served through `GET /api/matches/:id/balls?since=` rather than the socket.
+- AI commentary has a daily request budget (`COMMENTARY_AI_DAILY_BUDGET`); boundary and wicket balls get priority, and once the budget or a provider quota is exhausted every line falls back to the deterministic factual template (no AI badge).
+- The 5-messages-per-10-seconds chat limit is enforced per user per match at request time on a Redis sliding window. Because AI moderation adds a few seconds of latency to every message, six strictly sequential messages can legitimately span more than ten seconds of wall clock and all be accepted; six rapid messages are always rejected — the sixth with HTTP 429, as the integration suite verifies.
+- `simulate pause` stops generation within one tick; the in-flight delivery still completes, so at most one extra ball can land after the pause call.
+- "Ask the match" answers common statistical questions deterministically from SQL and everything else through the grounded model; unusual phrasings can occasionally be matched loosely by the deterministic layer, so a question may be answered with a related grounded fact instead of a refusal. It never invents numbers either way.
+- A single Redis instance backs pub/sub, BullMQ and rate limiting; it is the first single-piece bottleneck at very large scale (see the scaling order in ARCHITECTURE.md).
+- No 100,000-fan load test has been executed; the sub-second delivery figures come from the 50-client WebSocket harness (`pnpm --filter @krikbuzz/tests test:load`).
+- Web Push requires browser support (Safari requires the PWA installed to the home screen), and voice ask requires a browser with the Web Speech API.
 
 ## License
 
