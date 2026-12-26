@@ -129,7 +129,7 @@ function answerDeterministically(question: string, facts: InningsFacts): string 
     }
     return `${facts.topScorer} leads the scoring for ${facts.battingTeam} with ${facts.topScorerRuns} runs in this innings.`;
   }
-  if ((has("what") || has("current") || has("team") || has("score")) && (has("score") || has("runs")) && !q.includes("over")) {
+  if ((has("what") || has("current") || has("team") || has("score")) && (has("score") || has("runs")) && !q.includes("over") && !/\bscored\b/.test(q)) {
     return `${facts.battingTeam} are ${facts.runs}/${facts.wickets} after ${facts.oversText} overs${facts.target ? `, chasing a target of ${facts.target}` : ""}.`;
   }
   if (has("run rate") || has("current run rate") || has("crr")) {
