@@ -136,12 +136,12 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-ink-800/80 bg-ink-950/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-4 md:h-16 md:max-w-5xl">
+      <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-2 px-3 md:h-16 md:max-w-5xl md:gap-3 md:px-4">
         <Link href="/" className="flex items-center gap-2" aria-label="Krikbuzz Live home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-field-400 to-field-600 text-ink-950 shadow-[0_6px_18px_rgba(34,197,94,0.35)]">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-field-400 to-field-600 text-ink-950 shadow-[0_6px_18px_rgba(34,197,94,0.35)]">
             <Activity className="h-4.5 w-4.5" strokeWidth={2.5} aria-hidden="true" />
           </span>
-          <span className="text-display text-[15px] font-extrabold tracking-tight text-frost-100">
+          <span className="text-display text-[13.5px] font-extrabold tracking-tight text-frost-100 min-[380px]:text-[15px]">
             Krikbuzz <span className="text-field-400">Live</span>
           </span>
         </Link>
@@ -192,7 +192,7 @@ export function TopBar() {
               href="/login"
               className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <LogIn className="h-4 w-4 min-[380px]:block" aria-hidden="true" />
               Log in
             </Link>
           )}

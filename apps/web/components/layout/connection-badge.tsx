@@ -46,7 +46,7 @@ export function ConnectionBadge({ className }: { className?: string }) {
       ) : (
         <Icon className={cn("h-3 w-3", status !== "offline" && "animate-spin")} aria-hidden="true" />
       )}
-      {label}
+      <span className="hidden min-[380px]:inline">{label}</span>
     </span>
   );
 }
