@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BadgeCheck, Mic2, Sparkles } from "lucide-react";
+import { BadgeCheck, Loader2, Mic, Mic2, Sparkles, Volume2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -19,13 +19,61 @@ const SUGGESTIONS = [
   "Who is the best bowler so far?",
 ];
 
+interface RecognitionResultItem {
+  transcript: string;
+}
+
+interface RecognitionResult extends ArrayLike<RecognitionResultItem> {
+  isFinal: boolean;
+}
+
+interface RecognitionEvent {
+  results: ArrayLike<RecognitionResult>;
+}
+
+interface RecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onresult: ((event: RecognitionEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+type RecognitionConstructor = new () => RecognitionLike;
+
+function recognitionConstructor(): RecognitionConstructor | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const scope = window as unknown as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
+}
+
 export function AskPanel() {
   const { user } = useAuth();
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const recognitionRef = useRef<RecognitionLike | null>(null);
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    setVoiceSupported(recognitionConstructor() !== null);
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   async function ask(text: string) {
     const trimmed = text.trim();
@@ -51,6 +99,75 @@ export function AskPanel() {
     } finally {
       setAsking(false);
     }
+  }
+
+  function stopListening() {
+    recognitionRef.current?.stop();
+    setListening(false);
+  }
+
+  function startListening() {
+    const Constructor = recognitionConstructor();
+    if (!Constructor || asking) {
+      return;
+    }
+    const recognition = new Constructor();
+    recognition.lang = "en-IN";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const parts: string[] = [];
+      let finalResult = false;
+      for (let index = 0; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        if (!result) {
+          continue;
+        }
+        parts.push(result[0]?.transcript ?? "");
+        finalResult = finalResult || result.isFinal;
+      }
+      const transcript = parts.join(" ").replace(/\s+/g, " ").trim();
+      if (transcript.length > 0) {
+        setQuestion(transcript.slice(0, 500));
+        if (finalResult) {
+          stopListening();
+          void ask(transcript);
+        }
+      }
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognitionRef.current = recognition;
+    setQuestion("");
+    setError(null);
+    setListening(true);
+    recognition.start();
+  }
+
+  function toggleListening() {
+    if (listening) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  }
+
+  function toggleSpeaking() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !answer) {
+      return;
+    }
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(answer);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    setSpeaking(true);
   }
 
   return (
@@ -81,11 +198,29 @@ export function AskPanel() {
                     void ask(question);
                   }
                 }}
-                placeholder="Who is the top scorer?"
+                placeholder={listening ? "Listening… ask about the match" : "Who is the top scorer?"}
                 rows={1}
                 className="min-h-11"
                 aria-label="Your question"
               />
+              {voiceSupported ? (
+                <Button
+                  size="icon"
+                  variant={listening ? "primary" : "secondary"}
+                  onClick={toggleListening}
+                  disabled={asking}
+                  aria-label={listening ? "Stop voice input" : "Ask by voice"}
+                  aria-pressed={listening}
+                  title="Voice question"
+                  className={listening ? "animate-pulse" : undefined}
+                >
+                  {listening ? (
+                    <Loader2 className="h-4.5 w-4.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Mic className="h-4.5 w-4.5" aria-hidden="true" />
+                  )}
+                </Button>
+              ) : null}
               <Button size="icon" onClick={() => void ask(question)} disabled={asking || question.trim().length < 3} aria-label="Ask">
                 <Sparkles className="h-4.5 w-4.5" aria-hidden="true" />
               </Button>
@@ -121,10 +256,26 @@ export function AskPanel() {
                     exit={{ opacity: 0 }}
                     className="rounded-xl border border-field-500/30 bg-field-500/8 p-4"
                   >
-                    <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-field-400">
-                      <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Grounded answer
-                    </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-field-400">
+                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Grounded answer
+                      </p>
+                      {typeof window !== "undefined" && "speechSynthesis" in window ? (
+                        <button
+                          type="button"
+                          onClick={toggleSpeaking}
+                          className="shrink-0 rounded-full border border-field-500/40 px-2.5 py-1 text-[11px] font-semibold text-field-300 transition-colors hover:bg-field-500/15"
+                          aria-label={speaking ? "Stop reading the answer" : "Read the answer aloud"}
+                          aria-pressed={speaking}
+                        >
+                          <span className="flex items-center gap-1">
+                            <Volume2 className="h-3 w-3" aria-hidden="true" />
+                            {speaking ? "Stop" : "Listen"}
+                          </span>
+                        </button>
+                      ) : null}
+                    </div>
                     <p className="mt-1.5 text-[15px] leading-relaxed text-frost-100">{answer}</p>
                   </motion.div>
                 ) : null}
