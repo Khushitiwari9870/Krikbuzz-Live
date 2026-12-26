@@ -19,9 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
+      - run: pnpm build:server
       - run: pnpm audit:code
       - run: pnpm typecheck
-      - run: pnpm build:server
       - run: pnpm build:web
       - name: Unit tests
         run: npx vitest run --config vitest.config.ts unit/

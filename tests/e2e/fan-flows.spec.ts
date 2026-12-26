@@ -44,7 +44,7 @@ test.describe("fan journeys", () => {
     const questionBox = page.getByLabel("Your question");
     await expect(questionBox).toBeVisible({ timeout: 20000 });
     await questionBox.fill("What is the current run rate?");
-    await page.getByRole("button", { name: "Ask" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByText(/run rate/i).last()).toBeVisible({ timeout: 60000 });
   });
 
