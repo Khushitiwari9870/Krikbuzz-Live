@@ -20,6 +20,7 @@ const envSchema = z.object({
   AI_MODERATION_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free"),
   AI_SUMMARY_MODEL: z.string().default("nvidia/nemotron-3-ultra-550b-a55b:free"),
   GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+  AI_PROVIDER_ORDER: z.string().default("gemini,openrouter"),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   AI_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
   AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(1000).max(600000).default(60000),

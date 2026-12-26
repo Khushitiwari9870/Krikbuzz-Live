@@ -15,6 +15,7 @@ export interface AiEnvironmentOptions {
   maxConsecutiveFailures: number;
   circuitCooldownMs: number;
   quotaCooldownMs: number;
+  providerOrder: string;
 }
 
 export function createOrchestratorFromEnv(options: AiEnvironmentOptions): AiOrchestrator {
@@ -24,18 +25,31 @@ export function createOrchestratorFromEnv(options: AiEnvironmentOptions): AiOrch
     moderation: options.moderationModel,
     summary: options.summaryModel,
   };
-  const providers = [
+  const available = new Map<string, () => ReturnType<typeof createOpenRouterProvider> | ReturnType<typeof createGeminiProvider>>();
+  available.set("openrouter", () =>
     createOpenRouterProvider({
       apiKey: options.openRouterApiKey,
       models,
       timeoutMs: options.timeoutMs,
     }),
+  );
+  available.set("gemini", () =>
     createGeminiProvider({
       apiKey: options.geminiApiKey,
       model: options.geminiModel,
       timeoutMs: options.timeoutMs,
     }),
-  ];
+  );
+  const names = options.providerOrder
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter((name) => available.has(name));
+  for (const name of available.keys()) {
+    if (!names.includes(name)) {
+      names.push(name);
+    }
+  }
+  const providers = names.map((name) => available.get(name)!());
   return new AiOrchestrator(providers, {
     maxConsecutiveFailures: options.maxConsecutiveFailures,
     circuitCooldownMs: options.circuitCooldownMs,

@@ -18,6 +18,7 @@ export const orchestrator: AiOrchestrator =
     maxConsecutiveFailures: env.AI_MAX_CONSECUTIVE_FAILURES,
     circuitCooldownMs: env.AI_CIRCUIT_COOLDOWN_MS,
     quotaCooldownMs: 60 * 60 * 1000,
+    providerOrder: env.AI_PROVIDER_ORDER,
   });
 
 if (process.env.NODE_ENV !== "production") {
